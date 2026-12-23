@@ -1,0 +1,6 @@
+{
+  "name": "Islamic App",
+  "description": "An all-in-one Islamic companion app featuring Prayer Times, Qibla Compass, Quran reading with TTS, Duas & Azkar, and a Tasbih counter with multi-lingual support in Arabic, English, and Amharic.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
