@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.PrayerTimesCalculator
 import com.example.ui.IslamicViewModel
 import com.example.ui.translation.IslamicTranslations
+import com.example.util.AppSharer
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,6 +78,10 @@ fun SettingsScreen(
     var isIqamahSoundExpanded by remember { mutableStateOf(false) }
     var isPrayerTimesExpanded by remember { mutableStateOf(true) } // Keep the unified section open by default
     var isCalcExpanded by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var isSharingApk by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -685,6 +692,90 @@ fun SettingsScreen(
                                     Icon(Icons.Default.Add, contentDescription = "Increase", tint = Color(0xFF673AB7), modifier = Modifier.size(16.dp))
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // 8. SHARE APP (APK) CARD
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("share_app_settings_card"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
+                    border = BorderStroke(1.2.dp, Color(0xFF0F5A44))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "አፑን ለሌሎች አጋራ"
+                                    "ar" -> "مشاركة التطبيق"
+                                    else -> "Share App (APK)"
+                                },
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F5A44)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "በቴሌግራም፣ ዋትስአፕ ወይም ብሉቱዝ APK ፋይሉን በቀጥታ ይላኩ"
+                                    "ar" -> "أرسل ملف APK مباشرة عبر تيليجرام أو واتساب أو البلوتوث"
+                                    else -> "Send the installable APK via Telegram, WhatsApp, or Bluetooth"
+                                },
+                                fontSize = 11.sp,
+                                color = Color(0xFF2E5947)
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (!isSharingApk) {
+                                    isSharingApk = true
+                                    coroutineScope.launch {
+                                        AppSharer.shareAppApk(context, appLang)
+                                        isSharingApk = false
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F5A44)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("share_app_settings_button")
+                        ) {
+                            if (isSharingApk) {
+                                CircularProgressIndicator(
+                                    color = Color(0xFFFFCC00),
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share App",
+                                    tint = Color(0xFFFFCC00),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "አጋራ"
+                                    "ar" -> "مشاركة"
+                                    else -> "Share"
+                                },
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

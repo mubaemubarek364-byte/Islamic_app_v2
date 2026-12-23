@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +37,8 @@ import com.example.ui.IslamicViewModel
 import com.example.ui.screens.*
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.translation.IslamicTranslations
+import com.example.util.AppSharer
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +51,9 @@ class MainActivity : ComponentActivity() {
 
                 var currentScreen by remember { mutableStateOf("home") }
                 var showMenuSheet by remember { mutableStateOf(false) }
+                val context = LocalContext.current
+                val coroutineScope = rememberCoroutineScope()
+                var isSharingApk by remember { mutableStateOf(false) }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -260,18 +266,72 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
 
-                                        Spacer(modifier = Modifier.height(24.dp))
+                                        Spacer(modifier = Modifier.height(18.dp))
+
+                                        // Share App APK Button
+                                        Button(
+                                            onClick = {
+                                                if (!isSharingApk) {
+                                                    isSharingApk = true
+                                                    coroutineScope.launch {
+                                                        AppSharer.shareAppApk(context, appLang)
+                                                        isSharingApk = false
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("share_app_menu_button"),
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.5.dp, Color(0xFFFFCC00)),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F5A44))
+                                        ) {
+                                            if (isSharingApk) {
+                                                CircularProgressIndicator(
+                                                    color = Color(0xFFFFCC00),
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Share,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFFCC00),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = when (appLang) {
+                                                    "am" -> "አፑን አጋራ (Share APK)"
+                                                    "ar" -> "مشاركة التطبيق (APK)"
+                                                    else -> "Share App (APK)"
+                                                },
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(12.dp))
 
                                         // Close Menu Sheet Button
                                         Button(
                                             onClick = { showMenuSheet = false },
-                                            modifier = Modifier.fillMaxWidth(0.5f),
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.5f)
+                                                .heightIn(min = 48.dp),
                                             shape = RoundedCornerShape(8.dp),
                                             border = BorderStroke(1.5.dp, Color(0xFFFFCC00)),
                                             colors = ButtonDefaults.buttonColors(containerColor = Color.Black)
                                         ) {
                                             Text(
-                                                text = if (appLang == "am") "ዝጋ" else "Close",
+                                                text = when (appLang) {
+                                                    "am" -> "ዝጋ"
+                                                    "ar" -> "إغلاق"
+                                                    else -> "Close"
+                                                },
                                                 color = Color(0xFFFFCC00),
                                                 fontWeight = FontWeight.Bold
                                             )
