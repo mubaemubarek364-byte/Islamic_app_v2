@@ -167,6 +167,25 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     private val _isQuranLoading = MutableStateFlow(false)
     val isQuranLoading: StateFlow<Boolean> = _isQuranLoading.asStateFlow()
 
+    private val _isCurrentAudioOffline = MutableStateFlow(false)
+    val isCurrentAudioOffline: StateFlow<Boolean> = _isCurrentAudioOffline.asStateFlow()
+
+    private val _audioErrorMessage = MutableStateFlow<String?>(null)
+    val audioErrorMessage: StateFlow<String?> = _audioErrorMessage.asStateFlow()
+
+    private val _quranPositionMs = MutableStateFlow(0)
+    val quranPositionMs: StateFlow<Int> = _quranPositionMs.asStateFlow()
+
+    private val _quranDurationMs = MutableStateFlow(0)
+    val quranDurationMs: StateFlow<Int> = _quranDurationMs.asStateFlow()
+
+    val downloadedAudioKeys: StateFlow<Set<String>> = QuranAudioCacheManager.downloadedKeys
+    val audioDownloadProgress: StateFlow<Map<String, Int>> = QuranAudioCacheManager.downloadProgress
+    val audioStorageByReciter: StateFlow<Map<String, Long>> = QuranAudioCacheManager.storageBytesByReciter
+
+    private var quranProgressJob: Job? = null
+    private var activeAudioStream: java.io.FileInputStream? = null
+
     // Mushaf last read page (1 to 604)
     private val _mushafPage = MutableStateFlow(1)
     val mushafPage: StateFlow<Int> = _mushafPage.asStateFlow()
@@ -263,6 +282,9 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         // Load saved page bookmarks
         val savedPageBookmarks = prefs.getStringSet("mushaf_bookmarked_pages", emptySet()) ?: emptySet()
         _bookmarkedPages.value = savedPageBookmarks.mapNotNull { it.toIntOrNull() }.toSet()
+
+        // Initialize durable offline Quran MP3 cache index
+        QuranAudioCacheManager.initIfNeeded(application)
 
         // Start Clock Ticker
         startClockTicker()
@@ -889,58 +911,218 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Quran MP3 playback functions
+    // Quran MP3 playback functions (offline-first with automatic cache & CDN fallback)
     fun setReciter(reciter: Reciter) {
         _currentReciter.value = reciter
-        // If a surah is playing, let's restart it with the new reciter!
+        _audioErrorMessage.value = null
         val surah = _currentPlayingSurah.value
         if (surah != null && (_isQuranAudioPlaying.value || _isQuranLoading.value)) {
             playQuranSurah(reciter, surah)
         }
     }
 
-    fun playQuranSurah(reciter: Reciter, surahNumber: Int) {
-        // Stop adhan if playing
+    fun clearAudioError() {
+        _audioErrorMessage.value = null
+    }
+
+    private fun startQuranProgressUpdater() {
+        quranProgressJob?.cancel()
+        quranProgressJob = viewModelScope.launch {
+            while (true) {
+                try {
+                    val p = quranAudioPlayer
+                    if (p != null && _isQuranAudioPlaying.value) {
+                        _quranPositionMs.value = p.currentPosition.coerceAtLeast(0)
+                        val dur = p.duration
+                        if (dur > 0) _quranDurationMs.value = dur
+                    }
+                } catch (_: Exception) {
+                }
+                delay(500)
+            }
+        }
+    }
+
+    private fun offlineErrorText(): String {
+        return when (appLanguage.value) {
+            "am" -> "ኢንተርኔት የለም። ይህን ሱራ ኦፍላይን ለማዳመጥ መጀመሪያ በኢንተርኔት አንድ ጊዜ ያውርዱት።"
+            "ar" -> "لا يوجد اتصال بالإنترنت. قم بتنزيل السورة مرة واحدة للاستماع إليها بدون إنترنت."
+            else -> "No internet connection. Download this Surah once while online to listen offline."
+        }
+    }
+
+    fun playQuranSurah(reciter: Reciter, surahNumber: Int, useFallback: Boolean = false) {
         stopAdhan()
-        
+        _audioErrorMessage.value = null
+
+        val app = getApplication<Application>()
+        val localFile = QuranAudioCacheManager.getLocalFileIfValid(app, reciter.id, surahNumber)
+
         try {
             stopQuranSurah()
             _isQuranLoading.value = true
             _currentReciter.value = reciter
             _currentPlayingSurah.value = surahNumber
+            _quranPositionMs.value = 0
+            _quranDurationMs.value = 0
 
-            val surahFormatted = if (reciter.paddingType == AudioPaddingType.THREE_DIGITS) {
-                String.format("%03d", surahNumber)
+            val audioAttrs = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+
+            if (localFile != null) {
+                // 100% OFFLINE LOCAL FILE PLAYBACK
+                _isCurrentAudioOffline.value = true
+                val fis = java.io.FileInputStream(localFile)
+                activeAudioStream = fis
+                quranAudioPlayer = MediaPlayer().apply {
+                    setAudioAttributes(audioAttrs)
+                    setDataSource(fis.fd)
+                    setOnPreparedListener { mp ->
+                        _quranDurationMs.value = mp.duration.coerceAtLeast(0)
+                        mp.start()
+                        _isQuranLoading.value = false
+                        _isQuranAudioPlaying.value = true
+                        startQuranProgressUpdater()
+                    }
+                    setOnCompletionListener {
+                        stopQuranSurah()
+                        _currentPlayingSurah.value = null
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        stopQuranSurah()
+                        _currentPlayingSurah.value = null
+                        _audioErrorMessage.value = when (appLanguage.value) {
+                            "am" -> "የተቀመጠው MP3 ፋይል ተበላሽቷል። እባክዎ አጥፍተው እንደገና ያውርዱት።"
+                            "ar" -> "ملف الصوت المحفوظ تالف. يرجى حذفه وإعادة تنزيله."
+                            else -> "Saved MP3 file is corrupted. Please delete and download it again."
+                        }
+                        true
+                    }
+                    prepareAsync()
+                }
             } else {
-                surahNumber.toString()
+                // ONLINE STREAMING (with fallback CDN + auto-cache for <=15MB Surahs)
+                _isCurrentAudioOffline.value = false
+                val audioUrl = if (useFallback) reciter.getFallbackUrl(surahNumber) else reciter.getAudioUrl(surahNumber)
+                quranAudioPlayer = MediaPlayer().apply {
+                    setAudioAttributes(audioAttrs)
+                    setDataSource(audioUrl)
+                    setOnPreparedListener { mp ->
+                        _quranDurationMs.value = mp.duration.coerceAtLeast(0)
+                        mp.start()
+                        _isQuranLoading.value = false
+                        _isQuranAudioPlaying.value = true
+                        startQuranProgressUpdater()
+                        // Silently save Surahs <= 15 MB so they work offline next time!
+                        QuranAudioCacheManager.downloadSurah(
+                            context = app,
+                            reciter = reciter,
+                            surahNumber = surahNumber,
+                            maxAutoBytes = 15L * 1024L * 1024L
+                        )
+                    }
+                    setOnCompletionListener {
+                        stopQuranSurah()
+                        _currentPlayingSurah.value = null
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        if (!useFallback) {
+                            playQuranSurah(reciter, surahNumber, useFallback = true)
+                        } else {
+                            stopQuranSurah()
+                            _currentPlayingSurah.value = null
+                            _audioErrorMessage.value = offlineErrorText()
+                        }
+                        true
+                    }
+                    prepareAsync()
+                }
             }
-
-            val audioUrl = "${reciter.baseUrl}$surahFormatted.mp3"
-
-            quranAudioPlayer = MediaPlayer().apply {
-                setDataSource(audioUrl)
-                setOnPreparedListener {
-                    start()
-                    _isQuranLoading.value = false
-                    _isQuranAudioPlaying.value = true
-                }
-                setOnCompletionListener {
-                    stopQuranSurah()
-                    _currentPlayingSurah.value = null
-                }
-                setOnErrorListener { _, _, _ ->
-                    _isQuranLoading.value = false
-                    _isQuranAudioPlaying.value = false
-                    _currentPlayingSurah.value = null
-                    true
-                }
-                prepareAsync()
+        } catch (_: Exception) {
+            if (localFile == null && !useFallback) {
+                playQuranSurah(reciter, surahNumber, useFallback = true)
+            } else {
+                stopQuranSurah()
+                _currentPlayingSurah.value = null
+                _audioErrorMessage.value = offlineErrorText()
             }
-        } catch (e: Exception) {
-            _isQuranLoading.value = false
-            _isQuranAudioPlaying.value = false
+        }
+    }
+
+    fun downloadQuranSurah(reciter: Reciter, surahNumber: Int) {
+        _audioErrorMessage.value = null
+        QuranAudioCacheManager.downloadSurah(
+            context = getApplication(),
+            reciter = reciter,
+            surahNumber = surahNumber
+        ) { success, err ->
+            if (!success && err != "CANCELLED") {
+                _audioErrorMessage.value = when (appLanguage.value) {
+                    "am" -> "ማውረድ አልተቻለም። እባክዎ የኢንተርኔት ግንኙነትዎን ያረጋግጡ።"
+                    "ar" -> "تعذر التنزيل. يرجى التحقق من الاتصال بالإنترنت."
+                    else -> "Download failed. Please check your internet connection."
+                }
+            }
+        }
+    }
+
+    fun cancelQuranDownload(reciterId: String, surahNumber: Int) {
+        QuranAudioCacheManager.cancelDownload(reciterId, surahNumber)
+    }
+
+    fun deleteQuranSurah(reciterId: String, surahNumber: Int) {
+        QuranAudioCacheManager.deleteSurah(getApplication(), reciterId, surahNumber)
+        if (_currentPlayingSurah.value == surahNumber && _currentReciter.value.id == reciterId && _isCurrentAudioOffline.value) {
+            stopQuranSurah()
             _currentPlayingSurah.value = null
         }
+    }
+
+    fun deleteAllReciterAudio(reciterId: String) {
+        QuranAudioCacheManager.deleteAllForReciter(getApplication(), reciterId)
+        if (_currentReciter.value.id == reciterId && _isCurrentAudioOffline.value) {
+            stopQuranSurah()
+            _currentPlayingSurah.value = null
+        }
+    }
+
+    fun downloadJuzAmmaOffline(reciter: Reciter) {
+        _audioErrorMessage.value = null
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            for (surah in 78..114) {
+                if (!QuranAudioCacheManager.isDownloaded(app, reciter.id, surah)) {
+                    QuranAudioCacheManager.downloadSurah(app, reciter, surah)
+                }
+            }
+            if (!QuranAudioCacheManager.isDownloaded(app, reciter.id, 1)) {
+                QuranAudioCacheManager.downloadSurah(app, reciter, 1)
+            }
+        }
+    }
+
+    fun seekQuranTo(positionMs: Int) {
+        try {
+            val dur = _quranDurationMs.value
+            val clamped = if (dur > 0) positionMs.coerceIn(0, dur) else positionMs.coerceAtLeast(0)
+            quranAudioPlayer?.seekTo(clamped)
+            _quranPositionMs.value = clamped
+        } catch (_: Exception) {
+        }
+    }
+
+    fun playNextSurah() {
+        val current = _currentPlayingSurah.value ?: return
+        val next = if (current >= 114) 1 else current + 1
+        playQuranSurah(_currentReciter.value, next)
+    }
+
+    fun playPrevSurah() {
+        val current = _currentPlayingSurah.value ?: return
+        val prev = if (current <= 1) 114 else current - 1
+        playQuranSurah(_currentReciter.value, prev)
     }
 
     fun pauseQuranSurah() {
@@ -957,10 +1139,10 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     fun resumeQuranSurah() {
         try {
             if (quranAudioPlayer != null && !_isQuranAudioPlaying.value) {
-                // Stop adhan if playing
                 stopAdhan()
                 quranAudioPlayer?.start()
                 _isQuranAudioPlaying.value = true
+                startQuranProgressUpdater()
             }
         } catch (e: Exception) {
             // Ignore
@@ -968,16 +1150,26 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stopQuranSurah() {
+        quranProgressJob?.cancel()
+        quranProgressJob = null
         try {
             quranAudioPlayer?.stop()
             quranAudioPlayer?.release()
-        } catch (e: Exception) {
-            // Ignore
+        } catch (_: Exception) {
         } finally {
             quranAudioPlayer = null
-            _isQuranAudioPlaying.value = false
-            _isQuranLoading.value = false
         }
+        try {
+            activeAudioStream?.close()
+        } catch (_: Exception) {
+        } finally {
+            activeAudioStream = null
+        }
+        _isQuranAudioPlaying.value = false
+        _isQuranLoading.value = false
+        _isCurrentAudioOffline.value = false
+        _quranPositionMs.value = 0
+        _quranDurationMs.value = 0
     }
 
     fun toggleQuranPlayPause(surahNumber: Int) {
