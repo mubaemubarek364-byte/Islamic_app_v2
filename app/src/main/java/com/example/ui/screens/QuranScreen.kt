@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
@@ -12,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -27,22 +30,30 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import coil.compose.SubcomposeAsyncImage
-import com.example.data.IslamicData
+import com.example.data.MushafAyah
+import com.example.data.OfflineQuranStore
 import com.example.data.QuranBookmark
 import com.example.data.QuranVerse
 import com.example.data.SurahMetadata
 import com.example.data.SurahMetadataList
 import com.example.ui.IslamicViewModel
+import com.example.ui.theme.QuranArabicFontFamily
+import com.example.ui.theme.SanctuaryBackdrop
+import com.example.ui.theme.SanctuaryPalette
 import com.example.ui.translation.IslamicTranslations
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.ui.text.withStyle
 
 // 15-line Medina Mushaf Surah starting pages mapping
@@ -107,85 +118,99 @@ fun QuranScreen(
         if (searchQuery.trim().isEmpty()) {
             surahsList
         } else {
+            val q = searchQuery.trim()
             surahsList.filter {
-                it.nameEnglish.contains(searchQuery, ignoreCase = true) ||
-                it.nameAmharic.contains(searchQuery, ignoreCase = true)
+                it.nameEnglish.contains(q, ignoreCase = true) ||
+                it.nameAmharic.contains(q, ignoreCase = true) ||
+                it.nameArabic.contains(q, ignoreCase = true) ||
+                it.number.toString() == q
             }
         }
     }
 
+    BackHandler(enabled = (activeTab == 0 && !showCoverPage) || (activeTab == 1 && selectedSurahNumber != null)) {
+        if (activeTab == 0 && !showCoverPage) {
+            showCoverPage = true
+        } else if (activeTab == 1 && selectedSurahNumber != null) {
+            selectedSurahNumber = null
+        }
+    }
+
     Scaffold(
+        containerColor = SanctuaryPalette.DeepNight,
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = if (activeTab == 0) {
-                                if (showCoverPage) {
-                                    IslamicTranslations.get("mushaf_cover", appLang)
-                                } else {
-                                    val currentSurah = getSurahForPage(mushafPage)
-                                    "${IslamicTranslations.get("page", appLang)} $mushafPage • ${currentSurah.nameArabic}"
-                                }
+            TopAppBar(
+                title = {
+                    Text(
+                        text = if (activeTab == 0) {
+                            if (showCoverPage) {
+                                IslamicTranslations.get("mushaf_cover", appLang)
                             } else {
-                                if (selectedSurahNumber == null) {
-                                    IslamicTranslations.get("quran", appLang)
-                                } else {
-                                    val surah = surahsList.find { it.number == selectedSurahNumber }
-                                    surah?.let { "${it.number}. ${it.nameEnglish} (${it.nameAmharic})" } ?: ""
-                                }
-                            },
-                            color = Color(0xFF1E1E1E),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
+                                val currentSurah = getSurahForPage(mushafPage)
+                                "${IslamicTranslations.get("page", appLang)} $mushafPage • ${currentSurah.nameArabic}"
+                            }
+                        } else {
+                            if (selectedSurahNumber == null) {
+                                IslamicTranslations.get("quran_read", appLang)
+                            } else {
+                                val surah = surahsList.find { it.number == selectedSurahNumber }
+                                surah?.let {
+                                    when (appLang) {
+                                        "am" -> "${it.number}. ${it.nameAmharic}"
+                                        "ar" -> "${it.number}. ${it.nameArabic}"
+                                        else -> "${it.number}. ${it.nameEnglish}"
+                                    }
+                                } ?: ""
+                            }
+                        },
+                        color = SanctuaryPalette.GoldBright,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        maxLines = 1
+                    )
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            if (activeTab == 0 && !showCoverPage) {
+                                showCoverPage = true
+                            } else if (activeTab == 1 && selectedSurahNumber != null) {
+                                selectedSurahNumber = null
+                            } else {
+                                onBack()
+                            }
+                        },
+                        modifier = Modifier.testTag("quran_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = SanctuaryPalette.GoldBright
                         )
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = {
-                                if (activeTab == 0 && !showCoverPage) {
-                                    showCoverPage = true
-                                } else if (activeTab == 1 && selectedSurahNumber != null) {
-                                    selectedSurahNumber = null
-                                } else {
-                                    onBack()
-                                }
-                            },
-                            modifier = Modifier.testTag("quran_back_button")
-                        ) {
+                    }
+                },
+                actions = {
+                    if (activeTab == 0 && !showCoverPage) {
+                        IconButton(onClick = { showBookmarksDialog = true }) {
                             Icon(
-                                imageVector = Icons.Default.ArrowBack,
-                                contentDescription = "Back",
-                                tint = Color(0xFF1E1E1E)
+                                imageVector = Icons.Default.Bookmarks,
+                                contentDescription = "Page Bookmarks",
+                                tint = SanctuaryPalette.GoldBright
                             )
                         }
-                    },
-                    actions = {
-                        if (activeTab == 0 && !showCoverPage) {
-                            IconButton(onClick = { showBookmarksDialog = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Bookmarks,
-                                    contentDescription = "Page Bookmarks",
-                                    tint = Color(0xFFE5A93C)
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.White,
-                        titleContentColor = Color(0xFF1E1E1E),
-                        navigationIconContentColor = Color(0xFF1E1E1E)
-                    )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = SanctuaryPalette.DeepNight,
+                    titleContentColor = SanctuaryPalette.GoldBright,
+                    navigationIconContentColor = SanctuaryPalette.GoldBright
                 )
-                Divider(color = Color(0xFFEEEEEE), thickness = 1.dp)
-            }
+            )
         }
     ) { padding ->
+        SanctuaryBackdrop(modifier = modifier.padding(padding)) {
         Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .padding(padding)
+            modifier = Modifier.fillMaxSize()
         ) {
             // Screen Content based on selected mode
             if (activeTab == 0) {
@@ -228,7 +253,7 @@ fun QuranScreen(
                                     fontSize = 38.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFFD4AF37),
-                                    fontFamily = FontFamily.Serif,
+                                    fontFamily = QuranArabicFontFamily,
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -304,59 +329,66 @@ fun QuranScreen(
                     val activeJuz = getJuzForPage(mushafPage)
 
                     // Quick Jump & Header Bar
-                    Card(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F5A44).copy(alpha = 0.08f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = SanctuaryPalette.Surface,
+                        border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // Surah Button
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White)
-                                    .border(1.dp, Color(0xFF0F5A44).copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(SanctuaryPalette.GoldSubtleBg)
+                                    .border(1.dp, SanctuaryPalette.GoldBorderStrong, RoundedCornerShape(12.dp))
                                     .clickable { showSurahJumpDialog = true }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
                                     .testTag("surah_jump_btn"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF0F5A44), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Search, contentDescription = null, tint = SanctuaryPalette.GoldBright, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (appLang == "am") activeSurah.nameAmharic else activeSurah.nameEnglish,
+                                    text = when (appLang) {
+                                        "am" -> activeSurah.nameAmharic
+                                        "ar" -> activeSurah.nameArabic
+                                        else -> activeSurah.nameEnglish
+                                    },
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F5A44)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SanctuaryPalette.GoldBright
                                 )
                             }
 
                             // Juz Button
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White)
-                                    .border(1.dp, Color(0xFF0F5A44).copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(SanctuaryPalette.GoldSubtleBg)
+                                    .border(1.dp, SanctuaryPalette.GoldBorderStrong, RoundedCornerShape(12.dp))
                                     .clickable { showJuzJumpDialog = true }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
                                     .testTag("juz_jump_btn"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.GridOn, contentDescription = null, tint = Color(0xFF0F5A44), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.GridOn, contentDescription = null, tint = SanctuaryPalette.GoldBright, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "${IslamicTranslations.get("juz", appLang)} $activeJuz",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F5A44)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SanctuaryPalette.GoldBright
                                 )
                             }
                         }
@@ -374,14 +406,29 @@ fun QuranScreen(
                         }
                     }
 
+                    // 100% OFFLINE ILLUMINATED MEDINA MUSHAF PAGE
+                    val context = LocalContext.current
+                    var pageAyahs by remember(mushafPage) { mutableStateOf<List<MushafAyah>?>(null) }
+                    LaunchedEffect(mushafPage) {
+                        pageAyahs = OfflineQuranStore.getPageAyahs(context, mushafPage)
+                    }
+
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .padding(horizontal = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0xFFE0D8C8), RoundedCornerShape(12.dp))
-                            .background(Color(0xFFFCF8F1))
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(2.dp, SanctuaryPalette.GoldBorderStrong, RoundedCornerShape(16.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFFFCF7EB),
+                                        Color(0xFFF6EEDB),
+                                        Color(0xFFFCF7EB)
+                                    )
+                                )
+                            )
                             .transformable(state = transformState)
                             .pointerInput(mushafPage) {
                                 detectTapGestures(
@@ -390,104 +437,215 @@ fun QuranScreen(
                                             scale = 1f
                                             offset = Offset.Zero
                                         } else {
-                                            scale = 1.8f
+                                            scale = 1.6f
                                         }
                                     }
                                 )
-                            },
-                        contentAlignment = Alignment.Center
+                            }
                     ) {
+                        // Delicate inner gold manuscript frame
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer(
-                                    scaleX = scale,
-                                    scaleY = scale,
-                                    translationX = offset.x,
-                                    translationY = offset.y
-                                )
-                        ) {
-                            val pageUrl = "https://android.quran.com/data/width_1024/page${String.format("%03d", mushafPage)}.png"
-                            SubcomposeAsyncImage(
-                                model = pageUrl,
-                                contentDescription = "Quran Page $mushafPage",
-                                loading = {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            CircularProgressIndicator(color = Color(0xFF0F5A44))
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Text("ገጹ እየተጫነ ነው...", fontSize = 11.sp, color = Color.Gray)
-                                        }
-                                    }
-                                },
-                                error = {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(16.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.WifiOff,
-                                            contentDescription = null,
-                                            tint = Color.Gray,
-                                            modifier = Modifier.size(44.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = if (appLang == "am") "ገጹን መጫን አልተቻለም። እባክዎ ኢንተርኔት ያብሩ።" else "Could not load Quran page image. Please check internet connection.",
-                                            fontSize = 12.sp,
-                                            color = Color.Gray,
-                                            textAlign = TextAlign.Center,
-                                            lineHeight = 18.sp
-                                        )
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Button(
-                                            onClick = { viewModel.setMushafPage(mushafPage) }, // forces re-render
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F5A44))
-                                        ) {
-                                            Text(text = if (appLang == "am") "ደግመህ ሞክር" else "Retry")
-                                        }
-                                    }
-                                },
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                                .padding(7.dp)
+                                .border(1.dp, Color(0xFFC6A454).copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                        )
 
-                        // Decorative Parchment Ribbon at Corners
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp)
-                                .border(1.dp, Color(0xFFE8D8B8).copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // Empty decorative box to outline inner parchment look
+                        val loadedAyahs = pageAyahs
+                        if (loadedAyahs == null) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(color = Color(0xFF0B4F3A))
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = if (appLang == "am") "ገጹ እየተዘጋጀ ነው..." else "Opening page...",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF5C5447)
+                                    )
+                                }
+                            }
+                        } else {
+                            val pageScrollState = rememberScrollState(initial = 0)
+                            LaunchedEffect(mushafPage) { pageScrollState.scrollTo(0) }
+                            val firstAyah = loadedAyahs.firstOrNull()
+                            val juzNum = firstAyah?.juz ?: activeJuz
+                            val grouped = remember(loadedAyahs) {
+                                // Preserve order of surah blocks appearing on this page
+                                val blocks = mutableListOf<Pair<Int, MutableList<MushafAyah>>>()
+                                for (a in loadedAyahs) {
+                                    if (blocks.isEmpty() || blocks.last().first != a.surahNumber) {
+                                        blocks.add(a.surahNumber to mutableListOf(a))
+                                    } else {
+                                        blocks.last().second.add(a)
+                                    }
+                                }
+                                blocks
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(
+                                        scaleX = scale,
+                                        scaleY = scale,
+                                        translationX = offset.x,
+                                        translationY = offset.y
+                                    )
+                                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                            ) {
+                                // Manuscript running header (Juz | Surah Name)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "الجزء ${toArabicDigits(juzNum)}",
+                                        fontFamily = QuranArabicFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0B4F3A)
+                                    )
+                                    Text(
+                                        text = activeSurah.nameArabic,
+                                        fontFamily = QuranArabicFontFamily,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0B4F3A)
+                                    )
+                                }
+                                HorizontalDivider(color = Color(0xFFC6A454).copy(alpha = 0.6f), thickness = 1.dp)
+
+                                // Flowing RTL Arabic verses
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .verticalScroll(pageScrollState)
+                                        .padding(vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    grouped.forEach { (sNum, ayahs) ->
+                                        val sMeta = surahsList.find { it.number == sNum }
+                                        val startsSurah = ayahs.firstOrNull()?.ayahNumber == 1
+
+                                        if (startsSurah && sMeta != null) {
+                                            // Ornate Surah Header Cartouche
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Color(0xFF0B4F3A))
+                                                    .border(1.5.dp, Color(0xFFD9B454), RoundedCornerShape(10.dp))
+                                                    .padding(vertical = 8.dp, horizontal = 12.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "سُورَةُ ${sMeta.nameArabic}",
+                                                    fontFamily = QuranArabicFontFamily,
+                                                    fontSize = 20.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFF7E7B8),
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                            if (sNum != 1 && sNum != 9) {
+                                                Text(
+                                                    text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+                                                    fontFamily = QuranArabicFontFamily,
+                                                    fontSize = 21.sp,
+                                                    color = Color(0xFF0B4F3A),
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 2.dp, bottom = 2.dp)
+                                                )
+                                            }
+                                        }
+
+                                        val pageBlockText = remember(sNum, ayahs) {
+                                            buildAnnotatedString {
+                                                ayahs.forEachIndexed { idx, a ->
+                                                    var body = a.textArabic.trimStart('\uFEFF').trim()
+                                                    if (sNum != 1 && sNum != 9 && a.ayahNumber == 1) {
+                                                        val prefix = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+                                                        if (body.startsWith(prefix)) {
+                                                            body = body.removePrefix(prefix).trim()
+                                                        }
+                                                    }
+                                                    append(body)
+                                                    append(" ")
+                                                    withStyle(
+                                                        SpanStyle(
+                                                            color = Color(0xFF9E7722),
+                                                            fontSize = 18.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    ) {
+                                                        append("﴿${toArabicDigits(a.ayahNumber)}﴾")
+                                                    }
+                                                    if (idx < ayahs.lastIndex) append(" ")
+                                                }
+                                            }
+                                        }
+
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = pageBlockText,
+                                                fontFamily = QuranArabicFontFamily,
+                                                fontSize = 24.sp,
+                                                lineHeight = 46.sp,
+                                                color = Color(0xFF1A1610),
+                                                textAlign = TextAlign.Justify,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Page number footer
+                                HorizontalDivider(color = Color(0xFFC6A454).copy(alpha = 0.5f), thickness = 1.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "— ${toArabicDigits(mushafPage)} —",
+                                        fontFamily = QuranArabicFontFamily,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0B4F3A)
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    // BOTTOM NAVIGATION BAR (Matches the user's reference image!)
-                    Card(
+                    // BOTTOM NAVIGATION BAR
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                            .padding(12.dp)
+                            .navigationBarsPadding(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = SanctuaryPalette.Surface,
+                        border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Left navigation (Previous Page)
                             IconButton(
                                 onClick = {
                                     if (mushafPage > 1) viewModel.setMushafPage(mushafPage - 1)
@@ -498,17 +656,16 @@ fun QuranScreen(
                                 Icon(
                                     imageVector = Icons.Default.ChevronLeft,
                                     contentDescription = "Previous Page",
-                                    tint = if (mushafPage > 1) Color(0xFFE5A93C) else Color.LightGray,
-                                    modifier = Modifier.size(36.dp)
+                                    tint = if (mushafPage > 1) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(32.dp)
                                 )
                             }
 
-                            // Middle Circular Page Badge indicator (Clickable for input/slide jump!)
                             Box(
                                 modifier = Modifier
-                                    .size(50.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF2B2B2B))
+                                    .background(SanctuaryPalette.Gold)
                                     .clickable { showPageJumpDialog = true }
                                     .testTag("page_circle_badge"),
                                 contentAlignment = Alignment.Center
@@ -516,12 +673,11 @@ fun QuranScreen(
                                 Text(
                                     text = mushafPage.toString(),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = Color.White
+                                    fontSize = 16.sp,
+                                    color = SanctuaryPalette.TextOnGold
                                 )
                             }
 
-                            // Bookmark toggle for this page
                             val isPageBookmarked = pageBookmarks.contains(mushafPage)
                             IconButton(
                                 onClick = { viewModel.togglePageBookmark(mushafPage) },
@@ -530,12 +686,11 @@ fun QuranScreen(
                                 Icon(
                                     imageVector = if (isPageBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                     contentDescription = "Bookmark Page",
-                                    tint = if (isPageBookmarked) Color(0xFFE5A93C) else Color.Gray,
-                                    modifier = Modifier.size(28.dp)
+                                    tint = if (isPageBookmarked) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary,
+                                    modifier = Modifier.size(26.dp)
                                 )
                             }
 
-                            // Right navigation (Next Page)
                             IconButton(
                                 onClick = {
                                     if (mushafPage < 604) viewModel.setMushafPage(mushafPage + 1)
@@ -546,15 +701,15 @@ fun QuranScreen(
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,
                                     contentDescription = "Next Page",
-                                    tint = if (mushafPage < 604) Color(0xFFE5A93C) else Color.LightGray,
-                                    modifier = Modifier.size(36.dp)
+                                    tint = if (mushafPage < 604) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(32.dp)
                                 )
                             }
                         }
                     }
                 }
             } else {
-                // TEXT-BASED SURAH LIST TAB (Original View preserved!)
+                // TEXT-BASED SURAH LIST TAB
                 if (selectedSurahNumber == null) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         OutlinedTextField(
@@ -562,74 +717,106 @@ fun QuranScreen(
                             onValueChange = { searchQuery = it },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            placeholder = { Text(IslamicTranslations.get("search_surah", appLang)) },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            placeholder = {
+                                Text(
+                                    text = IslamicTranslations.get("search_surah", appLang),
+                                    color = SanctuaryPalette.TextSecondary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = SanctuaryPalette.Gold
+                                )
+                            },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
                                     IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Default.Clear, contentDescription = null)
+                                        Icon(
+                                            Icons.Default.Clear,
+                                            contentDescription = "Clear",
+                                            tint = SanctuaryPalette.GoldBright
+                                        )
                                     }
                                 }
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF0F5A44),
-                                unfocusedBorderColor = Color.LightGray
+                                focusedTextColor = SanctuaryPalette.TextPrimary,
+                                unfocusedTextColor = SanctuaryPalette.TextPrimary,
+                                focusedBorderColor = SanctuaryPalette.Gold,
+                                unfocusedBorderColor = SanctuaryPalette.GoldBorder,
+                                focusedContainerColor = SanctuaryPalette.Surface,
+                                unfocusedContainerColor = SanctuaryPalette.Surface
                             ),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(16.dp)
                         )
 
                         LazyColumn(
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(filteredSurahs) { surah ->
-                                Card(
+                                Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { selectedSurahNumber = surah.number },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = SanctuaryPalette.Surface,
+                                    border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder)
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(16.dp),
+                                            .padding(horizontal = 14.dp, vertical = 13.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFFE6F4EA)),
+                                                    .size(40.dp)
+                                                    .clip(CircleShape)
+                                                    .background(SanctuaryPalette.GoldSubtleBg)
+                                                    .border(1.dp, SanctuaryPalette.Gold.copy(alpha = 0.45f), CircleShape),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     text = surah.number.toString(),
-                                                    color = Color(0xFF0F5A44),
+                                                    color = SanctuaryPalette.GoldBright,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp
+                                                    fontSize = 13.sp
                                                 )
                                             }
 
-                                            Spacer(modifier = Modifier.width(16.dp))
+                                            Spacer(modifier = Modifier.width(12.dp))
 
                                             Column {
                                                 Text(
-                                                    text = surah.nameEnglish,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.Black
+                                                    text = when (appLang) {
+                                                        "am" -> surah.nameAmharic
+                                                        else -> surah.nameEnglish
+                                                    },
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = SanctuaryPalette.TextPrimary
                                                 )
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                val verseLabel = when (appLang) {
+                                                    "am" -> "${surah.nameEnglish} • ${surah.verseCount} አያ"
+                                                    "ar" -> "${surah.verseCount} آية"
+                                                    else -> "${surah.nameAmharic} • ${surah.verseCount} verses"
+                                                }
                                                 Text(
-                                                    text = "${surah.nameAmharic} • ${surah.verseCount} Verses",
+                                                    text = verseLabel,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = Color.Gray
+                                                    color = SanctuaryPalette.TextSecondary
                                                 )
                                             }
                                         }
@@ -638,8 +825,8 @@ fun QuranScreen(
                                             text = surah.nameArabic,
                                             fontSize = 20.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF0F5A44),
-                                            fontFamily = FontFamily.Serif
+                                            color = SanctuaryPalette.GoldBright,
+                                            fontFamily = QuranArabicFontFamily
                                         )
                                     }
                                 }
@@ -647,96 +834,89 @@ fun QuranScreen(
                         }
                     }
                 } else {
-                    // Surah Details View (Lists all verses in chosen Surah)
+                    // Surah Details View — ALL 114 Surahs 100% OFFLINE!
                     val surahNum = selectedSurahNumber!!
-                    val surahMeta = remember(surahNum) { surahsList.find { it.number == surahNum } }
-                    val versesList = remember(surahNum) {
-                        IslamicData.surahs.filter { it.surahNumber == surahNum }
+                    val context = LocalContext.current
+                    var versesList by remember(surahNum) { mutableStateOf<List<QuranVerse>?>(null) }
+                    LaunchedEffect(surahNum) {
+                        versesList = OfflineQuranStore.getSurahVerses(context, surahNum)
                     }
 
-                    if (versesList.isEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                    val loadedVerses = versesList
+                    if (loadedVerses == null) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.CloudDownload,
-                                contentDescription = null,
-                                tint = Color(0xFF0F5A44),
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = if (appLang == "am") "ይህ ሱራ በቅርቡ ይጫናል..." else "Full verses for Surah ${surahMeta?.nameEnglish} are coming in the next update!",
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Color.DarkGray
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = { selectedSurahNumber = null },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F5A44))
-                            ) {
-                                Text("Go Back")
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = SanctuaryPalette.GoldBright)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = if (appLang == "am") "ሱራው እየተከፈተ ነው..." else "Opening Surah...",
+                                    color = SanctuaryPalette.TextSecondary,
+                                    fontSize = 13.sp
+                                )
                             }
                         }
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            item {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF2E4)),
-                                    border = BorderStroke(1.dp, Color(0xFFCD853F))
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
+                            if (surahNum != 9) {
+                                item {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = SanctuaryPalette.SurfaceActive,
+                                        border = BorderStroke(1.2.dp, SanctuaryPalette.GoldBorderStrong)
                                     ) {
-                                        Text(
-                                            text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF4A3B32),
-                                            textAlign = TextAlign.Center,
-                                            fontFamily = FontFamily.Serif
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "In the name of Allah, the Entirely Merciful, the Especially Merciful.",
-                                            fontSize = 11.sp,
-                                            color = Color.Gray,
-                                            textAlign = TextAlign.Center
-                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(18.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+                                                fontSize = 26.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = SanctuaryPalette.GoldSoft,
+                                                textAlign = TextAlign.Center,
+                                                fontFamily = QuranArabicFontFamily
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = when (appLang) {
+                                                    "am" -> "በአላህ ስም እጅግ በጣም ሩኅሩኅ በጣም አዛኝ በሆነው።"
+                                                    "ar" -> "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+                                                    else -> "In the name of Allah, the Entirely Merciful, the Especially Merciful."
+                                                },
+                                                fontSize = 12.sp,
+                                                color = SanctuaryPalette.TextSecondary,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     }
                                 }
                             }
 
-                            items(versesList) { verse ->
+                            items(loadedVerses) { verse ->
                                 val isBookmarked = allBookmarks.any {
                                     it.surahNumber == verse.surahNumber && it.verseNumber == verse.verseNumber
                                 }
 
-                                Card(
+                                Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFE8D8B8).copy(alpha = 0.5f))
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = SanctuaryPalette.Surface,
+                                    border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder)
                                 ) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(16.dp)
+                                            .padding(18.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -757,57 +937,57 @@ fun QuranScreen(
                                                 Icon(
                                                     imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                                     contentDescription = "Bookmark",
-                                                    tint = if (isBookmarked) Color(0xFFD4AF37) else Color.Gray
+                                                    tint = if (isBookmarked) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary
                                                 )
                                             }
                                         }
 
-                                        Spacer(modifier = Modifier.height(14.dp))
+                                        Spacer(modifier = Modifier.height(12.dp))
 
                                         Text(
                                             text = formatQuranText(verse.cleanTextArabic),
-                                            fontSize = 32.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1A1A1A),
-                                            fontFamily = FontFamily.Serif,
+                                            fontSize = 28.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = SanctuaryPalette.GoldSoft,
+                                            fontFamily = QuranArabicFontFamily,
                                             textAlign = TextAlign.Center,
-                                            lineHeight = 48.sp,
+                                            lineHeight = 50.sp,
                                             modifier = Modifier.fillMaxWidth()
                                         )
 
                                         Spacer(modifier = Modifier.height(14.dp))
 
-                                        Divider(color = Color(0xFFE8D8B8).copy(alpha = 0.6f))
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                        HorizontalDivider(color = SanctuaryPalette.Hairline)
+                                        Spacer(modifier = Modifier.height(12.dp))
 
                                         Text(
-                                            text = "አማርኛ:",
-                                            fontSize = 12.sp,
-                                            color = Color(0xFF8A6D3B),
+                                            text = "አማርኛ",
+                                            fontSize = 11.sp,
+                                            color = SanctuaryPalette.GoldBright,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Spacer(modifier = Modifier.height(3.dp))
                                         Text(
                                             text = verse.textAmharic,
                                             fontSize = 15.sp,
-                                            lineHeight = 22.sp,
-                                            color = Color(0xFF2C2C2C)
+                                            lineHeight = 23.sp,
+                                            color = SanctuaryPalette.TextPrimary
                                         )
 
                                         Spacer(modifier = Modifier.height(10.dp))
 
                                         Text(
-                                            text = "English:",
-                                            fontSize = 12.sp,
-                                            color = Color(0xFF8A6D3B),
+                                            text = "English",
+                                            fontSize = 11.sp,
+                                            color = SanctuaryPalette.TextSecondary,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Spacer(modifier = Modifier.height(3.dp))
                                         Text(
                                             text = verse.textEnglish,
-                                            fontSize = 15.sp,
+                                            fontSize = 14.5.sp,
                                             lineHeight = 22.sp,
-                                            color = Color(0xFF2C2C2C)
+                                            color = SanctuaryPalette.TextSecondary
                                         )
                                     }
                                 }
@@ -816,6 +996,7 @@ fun QuranScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -830,38 +1011,59 @@ fun QuranScreen(
             if (dialogSearchQuery.trim().isEmpty()) {
                 surahsList
             } else {
+                val q = dialogSearchQuery.trim()
                 surahsList.filter {
-                    it.nameEnglish.contains(dialogSearchQuery, ignoreCase = true) ||
-                    it.nameAmharic.contains(dialogSearchQuery, ignoreCase = true) ||
-                    it.number.toString() == dialogSearchQuery
+                    it.nameEnglish.contains(q, ignoreCase = true) ||
+                    it.nameAmharic.contains(q, ignoreCase = true) ||
+                    it.nameArabic.contains(q, ignoreCase = true) ||
+                    it.number.toString() == q
                 }
             }
         }
 
         Dialog(onDismissRequest = { showSurahJumpDialog = false }) {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(LocalConfiguration.current.screenHeightDp.dp * 0.75f),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                    .heightIn(max = 520.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = SanctuaryPalette.Surface,
+                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = if (appLang == "am") "ወደ ሱራ ሂድ" else "Jump to Surah",
+                        text = when (appLang) {
+                            "am" -> "ወደ ሱራ ሂድ"
+                            "ar" -> "الانتقال إلى سورة"
+                            else -> "Jump to Surah"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F5A44)
+                        color = SanctuaryPalette.GoldBright
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = dialogSearchQuery,
                         onValueChange = { dialogSearchQuery = it },
-                        placeholder = { Text(if (appLang == "am") "ሱራ ፈልግ..." else "Search surah...") },
+                        placeholder = {
+                            Text(
+                                text = IslamicTranslations.get("search_surah", appLang),
+                                color = SanctuaryPalette.TextSecondary
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        shape = RoundedCornerShape(10.dp)
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SanctuaryPalette.GoldBright) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SanctuaryPalette.TextPrimary,
+                            unfocusedTextColor = SanctuaryPalette.TextPrimary,
+                            cursorColor = SanctuaryPalette.GoldBright,
+                            focusedBorderColor = SanctuaryPalette.Gold,
+                            unfocusedBorderColor = SanctuaryPalette.GoldBorder,
+                            focusedContainerColor = SanctuaryPalette.DeepNight.copy(alpha = 0.55f),
+                            unfocusedContainerColor = SanctuaryPalette.DeepNight.copy(alpha = 0.35f)
+                        )
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     LazyColumn(
@@ -873,33 +1075,35 @@ fun QuranScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(SanctuaryPalette.SurfaceElevated)
+                                    .border(1.dp, SanctuaryPalette.GoldBorder, RoundedCornerShape(12.dp))
                                     .clickable {
                                         viewModel.setMushafPage(startPage)
                                         showSurahJumpDialog = false
                                     }
-                                    .background(Color(0xFFF7F7F7))
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "${surah.number}.",
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F5A44),
-                                        modifier = Modifier.width(28.dp)
+                                        color = SanctuaryPalette.GoldBright,
+                                        modifier = Modifier.width(30.dp)
                                     )
                                     Column {
                                         Text(
-                                            text = surah.nameEnglish,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp
+                                            text = if (appLang == "am") surah.nameAmharic else surah.nameEnglish,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            color = SanctuaryPalette.TextPrimary
                                         )
                                         Text(
-                                            text = "${surah.nameAmharic} • ${IslamicTranslations.get("page", appLang)} $startPage",
+                                            text = "${surah.nameEnglish} • ${IslamicTranslations.get("page", appLang)} $startPage",
                                             fontSize = 11.sp,
-                                            color = Color.Gray
+                                            color = SanctuaryPalette.TextSecondary
                                         )
                                     }
                                 }
@@ -907,7 +1111,7 @@ fun QuranScreen(
                                     text = surah.nameArabic,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
-                                    color = Color(0xFF0F5A44)
+                                    color = SanctuaryPalette.GoldSoft
                                 )
                             }
                         }
@@ -917,7 +1121,14 @@ fun QuranScreen(
                         onClick = { showSurahJumpDialog = false },
                         modifier = Modifier.align(Alignment.End)
                     ) {
-                        Text("እሺ", color = Color(0xFF0F5A44))
+                        Text(
+                            text = when (appLang) {
+                                "am" -> "ዝጋ"
+                                "ar" -> "إغلاق"
+                                else -> "Close"
+                            },
+                            color = SanctuaryPalette.GoldBright
+                        )
                     }
                 }
             }
@@ -927,19 +1138,24 @@ fun QuranScreen(
     // 2. JUZ JUMP DIALOG
     if (showJuzJumpDialog) {
         Dialog(onDismissRequest = { showJuzJumpDialog = false }) {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                shape = RoundedCornerShape(20.dp),
+                color = SanctuaryPalette.Surface,
+                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = if (appLang == "am") "ወደ ጁዝ ሂድ" else "Jump to Juz",
+                        text = when (appLang) {
+                            "am" -> "ወደ ጁዝ ሂድ"
+                            "ar" -> "الانتقال إلى جزء"
+                            else -> "Jump to Juz"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F5A44)
+                        color = SanctuaryPalette.GoldBright
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     LazyVerticalGrid(
@@ -950,12 +1166,18 @@ fun QuranScreen(
                     ) {
                         items((1..30).toList()) { juzNum ->
                             val startPage = juzStartPages.find { it.first == juzNum }?.second ?: 1
+                            val isCurrent = getJuzForPage(mushafPage) == juzNum
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(
-                                        if (getJuzForPage(mushafPage) == juzNum) Color(0xFF0F5A44) else Color(0xFFFAF2E4)
+                                        if (isCurrent) SanctuaryPalette.Gold else SanctuaryPalette.SurfaceElevated
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isCurrent) SanctuaryPalette.GoldBright else SanctuaryPalette.GoldBorder,
+                                        shape = RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
                                         viewModel.setMushafPage(startPage)
@@ -968,23 +1190,30 @@ fun QuranScreen(
                                         text = juzNum.toString(),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
-                                        color = if (getJuzForPage(mushafPage) == juzNum) Color.White else Color(0xFF0F5A44)
+                                        color = if (isCurrent) SanctuaryPalette.TextOnGold else SanctuaryPalette.GoldBright
                                     )
                                     Text(
                                         text = "${IslamicTranslations.get("page", appLang)} $startPage",
-                                        fontSize = 8.sp,
-                                        color = if (getJuzForPage(mushafPage) == juzNum) Color.White.copy(alpha = 0.8f) else Color.Gray
+                                        fontSize = 9.sp,
+                                        color = if (isCurrent) SanctuaryPalette.TextOnGold.copy(alpha = 0.85f) else SanctuaryPalette.TextSecondary
                                     )
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     TextButton(
                         onClick = { showJuzJumpDialog = false },
                         modifier = Modifier.align(Alignment.End)
                     ) {
-                        Text("ዝጋ (Close)", color = Color(0xFF0F5A44))
+                        Text(
+                            text = when (appLang) {
+                                "am" -> "ዝጋ"
+                                "ar" -> "إغلاق"
+                                else -> "Close"
+                            },
+                            color = SanctuaryPalette.GoldBright
+                        )
                     }
                 }
             }
@@ -995,33 +1224,39 @@ fun QuranScreen(
     if (showPageJumpDialog) {
         var sliderValue by remember { mutableStateOf(mushafPage.toFloat()) }
         Dialog(onDismissRequest = { showPageJumpDialog = false }) {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                shape = RoundedCornerShape(20.dp),
+                color = SanctuaryPalette.Surface,
+                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong)
             ) {
-                Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (appLang == "am") "ወደ ገጽ መዝለል" else "Jump to Page",
+                        text = when (appLang) {
+                            "am" -> "ወደ ገጽ ሂድ"
+                            "ar" -> "الانتقال إلى صفحة"
+                            else -> "Jump to Page"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F5A44)
+                        color = SanctuaryPalette.GoldBright
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Box(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFFAF2E4)),
+                            .background(SanctuaryPalette.GoldSubtleBg)
+                            .border(1.dp, SanctuaryPalette.GoldBorderStrong, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = sliderValue.toInt().toString(),
                             fontWeight = FontWeight.Bold,
                             fontSize = 26.sp,
-                            color = Color(0xFF0F5A44)
+                            color = SanctuaryPalette.GoldBright
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
@@ -1030,19 +1265,18 @@ fun QuranScreen(
                         onValueChange = { sliderValue = it },
                         valueRange = 1f..604f,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFFD4AF37),
-                            activeTrackColor = Color(0xFF0F5A44),
-                            inactiveTrackColor = Color.LightGray
+                            thumbColor = SanctuaryPalette.GoldBright,
+                            activeTrackColor = SanctuaryPalette.Gold,
+                            inactiveTrackColor = SanctuaryPalette.DeepNight
                         ),
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("ገጽ 1", fontSize = 11.sp, color = Color.Gray)
-                        Text("ገጽ 604", fontSize = 11.sp, color = Color.Gray)
+                        Text("${IslamicTranslations.get("page", appLang)} 1", fontSize = 11.sp, color = SanctuaryPalette.TextSecondary)
+                        Text("${IslamicTranslations.get("page", appLang)} 604", fontSize = 11.sp, color = SanctuaryPalette.TextSecondary)
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(
@@ -1050,17 +1284,35 @@ fun QuranScreen(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = { showPageJumpDialog = false }) {
-                            Text("ተው (Cancel)", color = Color.Gray)
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "ተው"
+                                    "ar" -> "إلغاء"
+                                    else -> "Cancel"
+                                },
+                                color = SanctuaryPalette.TextSecondary
+                            )
                         }
-                        Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
                                 viewModel.setMushafPage(sliderValue.toInt())
                                 showPageJumpDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F5A44))
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SanctuaryPalette.Gold,
+                                contentColor = SanctuaryPalette.TextOnGold
+                            ),
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text(if (appLang == "am") "ሂድ (Go)" else "Jump")
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "ሂድ"
+                                    "ar" -> "انتقال"
+                                    else -> "Jump"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -1071,12 +1323,13 @@ fun QuranScreen(
     // 4. MUSHAF BOOKMARKS DIALOG
     if (showBookmarksDialog) {
         Dialog(onDismissRequest = { showBookmarksDialog = false }) {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(LocalConfiguration.current.screenHeightDp.dp * 0.6f),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                    .heightIn(min = 260.dp, max = 460.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = SanctuaryPalette.Surface,
+                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -1085,16 +1338,20 @@ fun QuranScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (appLang == "am") "የተቀመጡ ገጾች (ዕልባቶች)" else "Bookmarked Pages",
+                            text = when (appLang) {
+                                "am" -> "የተቀመጡ ገጾች"
+                                "ar" -> "الصفحات المحفوظة"
+                                else -> "Bookmarked Pages"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F5A44)
+                            color = SanctuaryPalette.GoldBright
                         )
                         IconButton(onClick = { showBookmarksDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = SanctuaryPalette.TextSecondary)
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     if (pageBookmarks.isEmpty()) {
                         Box(
@@ -1102,11 +1359,20 @@ fun QuranScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(48.dp), tint = Color.LightGray)
+                                Icon(
+                                    Icons.Default.BookmarkBorder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(44.dp),
+                                    tint = SanctuaryPalette.GoldBorderStrong
+                                )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = if (appLang == "am") "እስካሁን ምንም የተቀመጠ ገጽ የለም።" else "No bookmarked pages yet.",
-                                    color = Color.Gray,
+                                    text = when (appLang) {
+                                        "am" -> "እስካሁን ምንም የተቀመጠ ገጽ የለም።"
+                                        "ar" -> "لا توجد صفحات محفوظة بعد."
+                                        else -> "No bookmarked pages yet."
+                                    },
+                                    color = SanctuaryPalette.TextSecondary,
                                     fontSize = 13.sp
                                 )
                             }
@@ -1121,8 +1387,8 @@ fun QuranScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFFAF2E4).copy(alpha = 0.5f))
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(SanctuaryPalette.SubtleTint)
                                         .clickable {
                                             viewModel.setMushafPage(page)
                                             showBookmarksDialog = false
@@ -1135,28 +1401,28 @@ fun QuranScreen(
                                         Icon(
                                             imageVector = Icons.Default.Bookmark,
                                             contentDescription = null,
-                                            tint = Color(0xFFD4AF37),
+                                            tint = SanctuaryPalette.GoldBright,
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column {
                                             Text(
                                                 text = "${IslamicTranslations.get("page", appLang)} $page",
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 fontSize = 14.sp,
-                                                color = Color(0xFF0F5A44)
+                                                color = SanctuaryPalette.GoldBright
                                             )
                                             Text(
-                                                text = "ሱራ: ${if (appLang == "am") surah.nameAmharic else surah.nameEnglish} • Juz ${getJuzForPage(page)}",
+                                                text = "${if (appLang == "am") surah.nameAmharic else if (appLang == "ar") surah.nameArabic else surah.nameEnglish} • ${IslamicTranslations.get("juz", appLang)} ${getJuzForPage(page)}",
                                                 fontSize = 11.sp,
-                                                color = Color.Gray
+                                                color = SanctuaryPalette.TextSecondary
                                             )
                                         }
                                     }
                                     Icon(
                                         imageVector = Icons.Default.ChevronRight,
                                         contentDescription = "Go",
-                                        tint = Color(0xFF0F5A44),
+                                        tint = SanctuaryPalette.GoldBright,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -1173,32 +1439,29 @@ fun QuranScreen(
 fun GoldVerseMarker(number: Int, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(38.dp)
+            .size(40.dp)
             .padding(2.dp),
         contentAlignment = Alignment.Center
     ) {
         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = size.minDimension / 2f
             val center = Offset(size.width / 2, size.height / 2)
-            
-            // Draw outer gold/bronze thin circle
+
             drawCircle(
-                color = Color(0xFFB8860B),
+                color = Color(0xFFD9B454),
                 radius = radius,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
             )
-            
-            // Draw inner dotted circle
+
             drawCircle(
-                color = Color(0xFFD4AF37),
+                color = Color(0xFFF0D483),
                 radius = radius - 3.dp.toPx(),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(
                     width = 1.2.dp.toPx(),
                     pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
                 )
             )
-            
-            // Draw 8 golden spokes
+
             val numSpokes = 8
             for (i in 0 until numSpokes) {
                 val angle = (i * 360f / numSpokes) * (Math.PI / 180f)
@@ -1206,7 +1469,7 @@ fun GoldVerseMarker(number: Int, modifier: Modifier = Modifier) {
                 val nodeX = center.x + Math.cos(angle).toFloat() * spokeRadius
                 val nodeY = center.y + Math.sin(angle).toFloat() * spokeRadius
                 drawCircle(
-                    color = Color(0xFFCD7F32),
+                    color = Color(0xFFF7E7B8),
                     radius = 1.5.dp.toPx(),
                     center = Offset(nodeX, nodeY)
                 )
@@ -1217,8 +1480,8 @@ fun GoldVerseMarker(number: Int, modifier: Modifier = Modifier) {
             text = arabicDigits,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF4E3629),
-            fontFamily = FontFamily.Serif
+            color = SanctuaryPalette.GoldSoft,
+            fontFamily = QuranArabicFontFamily
         )
     }
 }
@@ -1237,9 +1500,9 @@ fun formatQuranText(text: String): androidx.compose.ui.text.AnnotatedString {
             val cleanWord = word.trim()
             val stripped = stripDiacritics(cleanWord)
             val isAllahWord = stripped == "الله" || stripped == "لله" || stripped == "بالله" || stripped == "فلله" || stripped == "تالله" || stripped == "والله" || stripped == "ولله"
-            
+
             if (isAllahWord) {
-                withStyle(style = androidx.compose.ui.text.SpanStyle(color = Color(0xFFD32F2F), fontWeight = FontWeight.Bold)) {
+                withStyle(style = androidx.compose.ui.text.SpanStyle(color = SanctuaryPalette.AllahHighlight, fontWeight = FontWeight.Bold)) {
                     append(word)
                 }
             } else {
@@ -1262,9 +1525,21 @@ fun stripDiacritics(text: String): String {
         "\u0650", // Kasra
         "\u0651", // Shaddah
         "\u0652", // Sukun
-        "\u0670"  // Alif Khanjariyah
+        "\u0670", // Alif Khanjariyah
+        "\u06DF", // Small high rounded zero
+        "\u06E0", // Small high upright rectangular zero
+        "\u06E1", // Small high dotless head of khah
+        "\u06E2", // Small high meem isolated
+        "\u06E3", // Small low seen
+        "\u06E4", // Small high madda
+        "\u06E5", // Small waw
+        "\u06E6", // Small yeh
+        "\u06EA", // Empty centre low stop
+        "\u06EB", // Empty centre high stop
+        "\u06EC", // Rounded high stop
+        "\u06ED"  // Small low meem
     )
-    var result = text
+    var result = text.replace("\u0671", "\u0627") // normalize alef wasla -> alef
     for (d in diacritics) {
         result = result.replace(d, "")
     }

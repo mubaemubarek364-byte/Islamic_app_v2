@@ -1,35 +1,46 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.*
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.Context
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.example.data.Tasbih
 import com.example.ui.IslamicViewModel
+import com.example.ui.theme.QuranArabicFontFamily
+import com.example.ui.theme.SanctuaryBackdrop
+import com.example.ui.theme.SanctuaryPalette
 import com.example.ui.translation.IslamicTranslations
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,302 +59,316 @@ fun TasbihScreen(
     var activeTasbih by remember { mutableStateOf<Tasbih?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    // If activeTasbih is not selected or was deleted, set default to first available
     LaunchedEffect(tasbihsList) {
         val savedId = sharedPrefs.getInt("last_active_tasbih_id", -1)
         if (activeTasbih == null && tasbihsList.isNotEmpty()) {
             activeTasbih = tasbihsList.find { it.id == savedId } ?: tasbihsList.first()
         } else if (activeTasbih != null) {
             val updated = tasbihsList.find { it.id == activeTasbih!!.id }
-            if (updated != null) {
-                activeTasbih = updated
-            }
+            if (updated != null) activeTasbih = updated
+            else if (tasbihsList.isNotEmpty()) activeTasbih = tasbihsList.first()
         }
     }
 
     Scaffold(
+        containerColor = SanctuaryPalette.DeepNight,
         topBar = {
             TopAppBar(
-                title = { Text(IslamicTranslations.get("tasbih", appLang)) },
+                title = {
+                    Text(
+                        text = IslamicTranslations.get("tasbih", appLang),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
                     }
                 },
                 actions = {
                     IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Custom Dhikr", tint = Color.White)
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = IslamicTranslations.get("add_tasbih", appLang),
+                            tint = SanctuaryPalette.GoldBright
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF0F5A44),
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White
+                    containerColor = SanctuaryPalette.DeepNight,
+                    titleContentColor = SanctuaryPalette.GoldBright,
+                    navigationIconContentColor = SanctuaryPalette.GoldBright
                 )
             )
         }
     ) { padding ->
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color(0xFFFAF6EE))
-                .padding(padding)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Dropdown selector of dhikr
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (appLang == "am") "ዚክር ይምረጡ" else "Select Dhikr",
-                    fontSize = 13.sp,
-                    color = Color.Gray,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Scrollable row of available Tasbihs
-                Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    if (tasbihsList.isEmpty()) {
-                        Text(
-                            text = "No dhikr added yet",
-                            color = Color.LightGray,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    } else {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            ScrollableTabRow(
-                                selectedTabIndex = tasbihsList.indexOf(activeTasbih).coerceAtLeast(0),
-                                containerColor = Color.Transparent,
-                                edgePadding = 8.dp,
-                                divider = {}
-                            ) {
-                                tasbihsList.forEach { t ->
-                                    Tab(
-                                        selected = activeTasbih?.id == t.id,
-                                        onClick = { 
-                                            activeTasbih = t
-                                            sharedPrefs.edit().putInt("last_active_tasbih_id", t.id).apply()
-                                        },
-                                        text = { Text(t.name, fontWeight = FontWeight.Bold) },
-                                        selectedContentColor = Color(0xFF0F5A44),
-                                        unselectedContentColor = Color.Gray
+        SanctuaryBackdrop(modifier = modifier.padding(padding)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                // Dhikr Selector Tabs
+                if (tasbihsList.isNotEmpty()) {
+                    ScrollableTabRow(
+                        selectedTabIndex = tasbihsList.indexOfFirst { it.id == activeTasbih?.id }.coerceAtLeast(0),
+                        containerColor = Color.Transparent,
+                        contentColor = SanctuaryPalette.GoldBright,
+                        edgePadding = 4.dp,
+                        divider = {}
+                    ) {
+                        tasbihsList.forEach { t ->
+                            val isSelected = activeTasbih?.id == t.id
+                            Tab(
+                                selected = isSelected,
+                                onClick = {
+                                    activeTasbih = t
+                                    sharedPrefs.edit().putInt("last_active_tasbih_id", t.id).apply()
+                                },
+                                text = {
+                                    Text(
+                                        text = t.name,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 13.sp
                                     )
-                                }
-                            }
+                                },
+                                selectedContentColor = SanctuaryPalette.GoldBright,
+                                unselectedContentColor = SanctuaryPalette.TextSecondary
+                            )
                         }
                     }
                 }
-            }
 
-            // Central Bead Counter representation
-            activeTasbih?.let { t ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    // Beautiful high-contrast plaque showing Dhikr details
+                activeTasbih?.let { t ->
                     val details = getDhikrDetails(t.name)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(2.dp, Color(0xFFFFCC00), RoundedCornerShape(16.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    val progress = if (t.target > 0) (t.count.toFloat() / t.target).coerceIn(0f, 1f) else 0f
+
+                    // Royal Sanctuary Dhikr Card
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = SanctuaryPalette.Surface,
+                        border = BorderStroke(1.2.dp, SanctuaryPalette.GoldBorderStrong)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(horizontal = 20.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Arabic Text (huge, clear, bold green)
                             Text(
                                 text = details.arabic,
-                                color = Color(0xFF0F5A44),
+                                color = SanctuaryPalette.GoldSoft,
                                 fontSize = 34.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                fontFamily = FontFamily.Serif
+                                fontFamily = QuranArabicFontFamily
                             )
-                            
-                            // Amharic Transliteration and Translation (very bold black/dark-green)
                             Text(
                                 text = if (details.amharicMeaning.isNotEmpty()) {
-                                    "${details.amharicTranslit} (${details.amharicMeaning})"
+                                    "${details.amharicTranslit} • ${details.amharicMeaning}"
                                 } else {
                                     details.amharicTranslit
                                 },
-                                color = Color(0xFF111111),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 4.dp)
+                                color = SanctuaryPalette.TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
                             )
-
-                            // English Translation (clear dark grey)
                             if (details.english.isNotEmpty()) {
                                 Text(
                                     text = details.english,
-                                    color = Color(0xFF444444),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    color = SanctuaryPalette.TextSecondary,
+                                    fontSize = 13.sp,
                                     textAlign = TextAlign.Center
                                 )
                             }
                         }
                     }
 
-                    // Progress Indicator toward target
-                    val progress = if (t.target > 0) (t.count.toFloat() / t.target).coerceIn(0f, 1f) else 0f
+                    // Count & Target Display
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = SanctuaryPalette.Surface,
+                            border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "ቆጠራ"
+                                        "ar" -> "العدد"
+                                        else -> "Count"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = SanctuaryPalette.TextSecondary
+                                )
+                                Text(
+                                    text = t.count.toString(),
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = SanctuaryPalette.GoldBright
+                                )
+                            }
+                        }
+
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = SanctuaryPalette.Surface,
+                            border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "ግብ"
+                                        "ar" -> "الهدف"
+                                        else -> "Target"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = SanctuaryPalette.TextSecondary
+                                )
+                                Text(
+                                    text = "${t.target}  (${(progress * 100).toInt()}%)",
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = SanctuaryPalette.TextPrimary,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Luminous Golden Ring + Sculpted Emerald Tap Medallion
+                    val haptic = LocalHapticFeedback.current
+                    Box(
+                        modifier = Modifier
+                            .size(216.dp)
+                            .padding(6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeWidth = 10.dp.toPx()
+                            drawArc(
+                                color = Color(0xFF1A4F3D),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                color = Color(0xFFF0D483),
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(170.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(SanctuaryPalette.SurfaceActive, SanctuaryPalette.DeepNight)
+                                    )
+                                )
+                                .border(2.dp, SanctuaryPalette.Gold, CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.incrementTasbih(t)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Default.TouchApp,
+                                    contentDescription = "Count",
+                                    tint = SanctuaryPalette.GoldBright,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "ንካ"
+                                        "ar" -> "اضغط"
+                                        else -> "TAP"
+                                    },
+                                    color = SanctuaryPalette.GoldSoft,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.5.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom Action Buttons
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(top = 4.dp, bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = if (appLang == "am") "ደረጃ:" else "Progress:",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F5A44)
-                        )
-                        LinearProgressIndicator(
-                            progress = { progress },
+                        OutlinedButton(
+                            onClick = { viewModel.resetTasbih(t) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(12.dp)
-                                .clip(RoundedCornerShape(6.dp)),
-                            color = Color(0xFFFFCC00),
-                            trackColor = Color(0xFF0F5A44).copy(alpha = 0.15f)
-                        )
-                        Text(
-                            text = "${(progress * 100).toInt()}%",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F5A44)
-                        )
-                    }
-
-                    // Row showing: Digital Count Display + Target Info
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        // Digital count display panel
-                        Box(
-                            modifier = Modifier
-                                .background(Color.Black, RoundedCornerShape(8.dp))
-                                .border(2.dp, Color(0xFF7F5F3F), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 20.dp, vertical = 8.dp)
+                                .heightIn(min = 50.dp),
+                            border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SanctuaryPalette.GoldBright),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text(
-                                text = String.format("%04d", t.count),
-                                color = Color(0xFFFFCC00), // Glowing LED amber
-                                fontSize = 38.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.sp
-                            )
-                        }
-
-                        // Target Info Label
-                        Column {
-                            Text(
-                                text = if (appLang == "am") "ግብ" else "Target",
-                                fontSize = 12.sp,
-                                color = Color.Gray,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${t.target}",
-                                fontSize = 22.sp,
-                                color = Color(0xFF0F5A44),
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-                    }
-
-                    val haptic = LocalHapticFeedback.current
-                    // Huge round bead tap counter button
-                    Box(
-                        modifier = Modifier
-                            .size(160.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF0F5A44))
-                            .border(6.dp, Color(0xFFFFCC00), CircleShape)
-                            .clickable { 
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.incrementTasbih(t) 
-                                sharedPrefs.edit().putInt("tasbih_count_${t.id}", t.count + 1).apply()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.TouchApp,
-                                contentDescription = "Tap",
-                                tint = Color(0xFFFFCC00),
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (appLang == "am") "ንካ (TAP)" else "TAP",
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 1.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Bottom action buttons (Reset and Custom Dhikr)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Reset active counter
-                activeTasbih?.let { t ->
-                    OutlinedButton(
-                        onClick = { 
-                            viewModel.resetTasbih(t) 
-                            sharedPrefs.edit().putInt("tasbih_count_${t.id}", 0).apply()
-                        },
-                        border = BorderStroke(1.dp, Color.Red),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Red),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reset")
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(IslamicTranslations.get("reset", appLang))
-                    }
-                }
-
-                // Delete custom dhikr (only if not default)
-                activeTasbih?.let { t ->
-                    if (t.id > 2) { // Allow deleting custom ones
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.removeTasbih(t.id)
-                                activeTasbih = null
-                            },
-                            border = BorderStroke(1.dp, Color.Gray),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Gray),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete")
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Delete")
+                            Text(IslamicTranslations.get("reset", appLang), fontWeight = FontWeight.SemiBold)
+                        }
+
+                        if (!defaultTasbihNames.contains(t.name)) {
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.removeTasbih(t.id)
+                                    activeTasbih = null
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 50.dp),
+                                border = BorderStroke(1.dp, SanctuaryPalette.Danger.copy(alpha = 0.7f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SanctuaryPalette.Danger),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "አጥፋ"
+                                        "ar" -> "حذف"
+                                        else -> "Delete"
+                                    },
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -351,14 +376,20 @@ fun TasbihScreen(
         }
     }
 
-    // DIALOG: ADD CUSTOM DHIKR
     if (showAddDialog) {
         var dhikrName by remember { mutableStateOf("") }
         var targetCountStr by remember { mutableStateOf("33") }
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text(IslamicTranslations.get("add_tasbih", appLang)) },
+            containerColor = SanctuaryPalette.Surface,
+            title = {
+                Text(
+                    text = IslamicTranslations.get("add_tasbih", appLang),
+                    fontWeight = FontWeight.Bold,
+                    color = SanctuaryPalette.GoldBright
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -366,40 +397,71 @@ fun TasbihScreen(
                         onValueChange = { dhikrName = it },
                         label = { Text(IslamicTranslations.get("tasbih_name", appLang)) },
                         singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF0F5A44))
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SanctuaryPalette.TextPrimary,
+                            unfocusedTextColor = SanctuaryPalette.TextPrimary,
+                            focusedBorderColor = SanctuaryPalette.Gold,
+                            unfocusedBorderColor = SanctuaryPalette.GoldBorder,
+                            focusedLabelColor = SanctuaryPalette.GoldBright,
+                            unfocusedLabelColor = SanctuaryPalette.TextSecondary
+                        )
                     )
                     OutlinedTextField(
                         value = targetCountStr,
                         onValueChange = { targetCountStr = it },
                         label = { Text(IslamicTranslations.get("tasbih_target", appLang)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF0F5A44))
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SanctuaryPalette.TextPrimary,
+                            unfocusedTextColor = SanctuaryPalette.TextPrimary,
+                            focusedBorderColor = SanctuaryPalette.Gold,
+                            unfocusedBorderColor = SanctuaryPalette.GoldBorder,
+                            focusedLabelColor = SanctuaryPalette.GoldBright,
+                            unfocusedLabelColor = SanctuaryPalette.TextSecondary
+                        )
                     )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val target = targetCountStr.toIntOrNull() ?: 33
+                        val target = (targetCountStr.toIntOrNull() ?: 33).coerceAtLeast(1)
                         if (dhikrName.isNotBlank()) {
-                            viewModel.addCustomTasbih(dhikrName, target)
+                            viewModel.addCustomTasbih(dhikrName.trim(), target)
                         }
                         showAddDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F5A44))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SanctuaryPalette.Gold,
+                        contentColor = SanctuaryPalette.TextOnGold
+                    )
                 ) {
-                    Text(IslamicTranslations.get("save", appLang))
+                    Text(IslamicTranslations.get("save", appLang), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) {
-                    Text("Cancel", color = Color.Gray)
+                    Text(
+                        text = if (appLang == "am") "ሰርዝ" else "Cancel",
+                        color = SanctuaryPalette.TextSecondary
+                    )
                 }
             }
         )
     }
 }
+
+private val defaultTasbihNames = setOf(
+    "Subhanallah",
+    "Alhamdulillah",
+    "Allahu Akbar",
+    "La ilaha illa Allah",
+    "Astaghfirullah",
+    "Subhanallahi wa bihamdihi",
+    "La hawla wa la quwwata illa billah",
+    "Allahumma Salli ala Muhammad"
+)
 
 data class DhikrDetails(
     val arabic: String,
@@ -461,7 +523,7 @@ val dhikrDetailsMap = mapOf(
 
 fun getDhikrDetails(name: String): DhikrDetails {
     return dhikrDetailsMap[name] ?: DhikrDetails(
-        arabic = "✨",
+        arabic = "ذِكْرُ اللَّهِ",
         amharicTranslit = name,
         amharicMeaning = "",
         english = ""

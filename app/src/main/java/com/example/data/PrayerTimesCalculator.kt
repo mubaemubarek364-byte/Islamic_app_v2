@@ -47,11 +47,13 @@ object PrayerTimesCalculator {
         val l = fixAngle(q + 1.915 * Math.sin(r(g)) + 0.02 * Math.sin(r(2 * g)))
         val e = 23.439 - 3.6E-7 * d
         val dec = ddeg(Math.asin(Math.sin(r(e)) * Math.sin(r(l))))
-        val ra = fixAngle(ddeg(Math.atan2(Math.cos(r(e)) * Math.sin(r(l)), Math.cos(r(l)))) / 15.0)
-        val eqt = q / 15.0 - ra
+        val ra = fixHour(ddeg(Math.atan2(Math.cos(r(e)) * Math.sin(r(l)), Math.cos(r(l)))) / 15.0)
+        var eqt = q / 15.0 - ra
+        while (eqt > 12.0) eqt -= 24.0
+        while (eqt < -12.0) eqt += 24.0
         val noon = fixHour(12.0 - longitude / 15.0 + timezoneOffset - eqt)
 
-        val sunriseAngle = 0.833 + 0.0347 * Math.sqrt(Math.abs(latitude))
+        val sunriseAngle = 0.833
         val sunriseHour = noon - tHour(sunriseAngle, latitude, dec, true)
         val sunsetHour = noon + tHour(sunriseAngle, latitude, dec, true)
 

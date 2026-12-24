@@ -89,7 +89,7 @@ object IslamicTranslations {
         "tasbih" to "ተስቢህ መቁጠሪያ",
         "settings" to "ቅንብሮች",
         "fajr" to "ሱብሂ (ፈጅር)",
-        "sunrise" to "sunrise", // Shuruq/sunrise
+        "sunrise" to "ሹሩቅ (ፀሐይ መውጫ)",
         "dhuhr" to "ዙህር",
         "asr" to "ዐስር",
         "maghrib" to "መግሪብ",

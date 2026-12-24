@@ -303,16 +303,30 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun calibratedNow(): Calendar {
+        val now = Calendar.getInstance()
+        val offset = _clockOffsetMinutes.value
+        if (offset != 0) {
+            now.add(Calendar.MINUTE, offset)
+        }
+        return now
+    }
+
+    private fun refreshTimesAndAlarms(rescheduleAlarms: Boolean = true) {
+        val now = calibratedNow()
+        _currentDateTime.value = now
+        recalculatePrayerTimes(now)
+        updateNextPrayerCountdown(now)
+        if (rescheduleAlarms) {
+            com.example.alarm.AdhanAlarmScheduler.scheduleAll(getApplication())
+        }
+    }
+
     fun setClockOffsetMinutes(minutes: Int) {
         _clockOffsetMinutes.value = minutes
         val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
         prefs.edit().putInt("clock_offset_minutes", minutes).apply()
-        // Trigger immediate tick to update the UI
-        val now = Calendar.getInstance()
-        if (minutes != 0) {
-            now.add(Calendar.MINUTE, minutes)
-        }
-        _currentDateTime.value = now
+        refreshTimesAndAlarms(rescheduleAlarms = true)
     }
 
     private fun startClockTicker() {
@@ -403,9 +417,9 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         val datePrefix = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now.time)
 
+        // Track the 5 obligatory prayers (Adhans) — Shuruq (Sunrise) is NOT an Adhan!
         val prayerTimeMap = listOf(
             "Fajr" to times.fajr,
-            "Shuruq" to times.sunrise,
             "Zuhr" to times.dhuhr,
             "Asr" to times.asr,
             "Magrib" to times.maghrib,
@@ -526,13 +540,14 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         _timezoneOffset.value = offset
         val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
         prefs.edit().putFloat("timezone_offset", offset.toFloat()).apply()
-        recalculatePrayerTimes(Calendar.getInstance())
+        refreshTimesAndAlarms(rescheduleAlarms = true)
     }
 
     fun setAutoAdhanEnabled(enabled: Boolean) {
         _autoAdhanEnabled.value = enabled
         val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
         prefs.edit().putBoolean("auto_adhan_enabled", enabled).apply()
+        com.example.alarm.AdhanAlarmScheduler.scheduleAll(getApplication())
     }
 
     fun setPrayerOffset(prayerName: String, offset: Int) {
@@ -559,8 +574,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                 prefs.edit().putInt("offset_Isha", offset).apply()
             }
         }
-        recalculatePrayerTimes(Calendar.getInstance())
-        com.example.worker.AdhanNotificationWorker.schedulePrayerNotifications(getApplication(), latitude.value, longitude.value)
+        refreshTimesAndAlarms(rescheduleAlarms = true)
     }
 
     fun setEqamaWait(prayerName: String, minutes: Int) {
@@ -588,15 +602,14 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                 prefs.edit().putInt("eqama_wait_Isha", clamped).apply()
             }
         }
-        recalculatePrayerTimes(Calendar.getInstance())
-        com.example.worker.AdhanNotificationWorker.schedulePrayerNotifications(getApplication(), latitude.value, longitude.value)
+        refreshTimesAndAlarms(rescheduleAlarms = true)
     }
 
     fun setCalculationMethod(method: PrayerTimesCalculator.CalculationMethod) {
         repository.setCalculationMethod(method)
         val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
         prefs.edit().putString("calc_method", method.name).apply()
-        recalculatePrayerTimes(Calendar.getInstance())
+        refreshTimesAndAlarms(rescheduleAlarms = true)
     }
 
     fun setLocation(cityName: String, lat: Double, lng: Double) {
@@ -607,8 +620,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             putFloat("latitude", lat.toFloat())
             putFloat("longitude", lng.toFloat())
         }.apply()
-        recalculatePrayerTimes(Calendar.getInstance())
-        com.example.worker.AdhanNotificationWorker.schedulePrayerNotifications(getApplication(), lat, lng)
+        refreshTimesAndAlarms(rescheduleAlarms = true)
     }
 
     // Prayer checking logger
@@ -678,7 +690,12 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             stopAdhan()
             val index = _selectedMuazzinIndex.value
             val url = muazzinUrls.getOrElse(index) { muazzinUrls[0] }
+            val attrs = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
             adhanPlayer = MediaPlayer().apply {
+                setAudioAttributes(attrs)
                 setDataSource(url)
                 setOnPreparedListener {
                     start()
@@ -686,6 +703,10 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                 }
                 setOnCompletionListener {
                     stopAdhan()
+                }
+                setOnErrorListener { _, _, _ ->
+                    _isAdhanPlaying.value = false
+                    true
                 }
                 prepareAsync()
             }

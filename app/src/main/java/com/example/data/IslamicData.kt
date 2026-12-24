@@ -38,7 +38,7 @@ object IslamicData {
         QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 1, "أَرَأَيْتَ الَّذِي يُكَذِّبُ بِالدِّينِ", "Have you seen the one who denies the Recompense?", "ያንን በሃይማኖት (በፍርዱ ቀን) የሚያስተባብለውን አየህን?"),
         QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 2, "فَذَٰلِكَ الَّذِي يَدُعُّ الْيَتِيمَ", "For that is the one who drives away the orphan", "ያማ ያ ወላጅ አልባውን የሚገፋው ነው፤"),
         QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 3, "وَلَا يَحُضُّ عَلَىٰ طَعَامِ الْمِسْكِينِ", "And does not encourage the feeding of the poor.", "በድሆችም ምግብ ላይ የማያበረታታው ነው፤"),
-        QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 4, "فِوَيْلٌ لِلْمُصَلِّينَ", "So woe to those who pray", "ለሰጋጆች ወዮላቸው፤"),
+        QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 4, "فَوَيْلٌ لِلْمُصَلِّينَ", "So woe to those who pray", "ለሰጋጆች ወዮላቸው፤"),
         QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 5, "الَّذِينَ هُمْ عَنْ صَلَاتِهِمْ سَاهُونَ", "[But] who are heedless of their prayer -", "ለእነዚያ እነሱ ከስግደታቸው ዘንጊዎች ለሆኑት፤"),
         QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 6, "الَّذِينَ هُمْ يُرَاءُونَ", "Those who make show [of their deeds]", "ለእነዚያ እነሱ ይዩልኝ ለሚሉት፤"),
         QuranVerse(107, "Al-Ma'un", "الماعون", "አል-ማዑን", 7, "وَيَمْنَعُونَ الْمَاعُونَ", "And withhold simple assistance.", "ቀላል ዕቃዎችንም (እርዳታን) የሚከለክሉት ለሆኑት።"),
@@ -59,10 +59,10 @@ object IslamicData {
         QuranVerse(110, "An-Nasr", "النصر", "አን-ነስር", 3, "فَسَبِّحْ بِحَمْدِ رَبِّكَ وَاسْتَغْفِرْهُ ۚ إِنَّهُ كَانَ تَوَّابًا", "Then exalt [Him] with praise of your Lord and ask forgiveness of Him. Indeed, He is ever Accepting of repentance.", "በጌታህ ምስጋና አወድስ፤ ምሕረትም ለምነው፤ እርሱ ጸጸትን በጣም ተቀባይ ነውና።"),
 
         QuranVerse(111, "Al-Masad", "المسد", "አል-መሰድ", 1, "تَبَّتْ يَدَا أَبِي لَهَبٍ وَتَبَّ", "May the hands of Abu Lahab be ruined, and ruined is he.", "የአቡ ለሀብ ሁለት እጆች ጠፉ፤ እርሱም ጠፋ።"),
-        QuranVerse(111, "Al-Masad", "المስد", "አል-መሰድ", 2, "مَا أَغْنَىٰ عَنْهُ مَالُهُ وَمَا كَسَبَ", "His wealth will not avail him or that which he gained.", "ገንዘቡና የሠራውም (ሁሉ) ለእርሱ አልጠቀመውም።"),
-        QuranVerse(111, "Al-Masad", "المስد", "አል-መሰድ", 3, "سَيَصْلَىٰ نَارًا ذَاتَ لَهَبٍ", "He will [enter to] burn in a Fire of [blazing] flame", "ልምልም እሳትን ይገባል፤"),
-        QuranVerse(111, "Al-Masad", "المስد", "አል-መሰድ", 4, "وَامْرَأَتُهُ حَمَّالَةَ الْحَطَبِ", "And his wife [as well] - the carrier of firewood.", "ሚስቱም እንጨት ተሸካሚ ሆና (ትገባለች)፤"),
-        QuranVerse(111, "Al-Masad", "المስد", "አል-መሰድ", 5, "فِي جِيدِهَا حَبْلٌ مِنْ مَسَدٍ", "Around her neck is a rope of [twisted] fiber.", "በአንገቷ ላይ ከፋይበር (ከቃጫ) የሆነ ገመድ ያለባት ስትሆን።"),
+        QuranVerse(111, "Al-Masad", "المسد", "አል-መሰድ", 2, "مَا أَغْنَىٰ عَنْهُ مَالُهُ وَمَا كَسَبَ", "His wealth will not avail him or that which he gained.", "ገንዘቡና የሠራውም (ሁሉ) ለእርሱ አልጠቀመውም።"),
+        QuranVerse(111, "Al-Masad", "المسد", "አል-መሰድ", 3, "سَيَصْلَىٰ نَارًا ذَاتَ لَهَبٍ", "He will [enter to] burn in a Fire of [blazing] flame", "ልምልም እሳትን ይገባል፤"),
+        QuranVerse(111, "Al-Masad", "المسد", "አል-መሰድ", 4, "وَامْرَأَتُهُ حَمَّالَةَ الْحَطَبِ", "And his wife [as well] - the carrier of firewood.", "ሚስቱም እንጨት ተሸካሚ ሆና (ትገባለች)፤"),
+        QuranVerse(111, "Al-Masad", "المسد", "አል-መሰድ", 5, "فِي جِيدِهَا حَبْلٌ مِنْ مَسَدٍ", "Around her neck is a rope of [twisted] fiber.", "በአንገቷ ላይ ከፋይበር (ከቃጫ) የሆነ ገመድ ያለባት ስትሆን።"),
 
         QuranVerse(112, "Al-Ikhlas", "الإخلاص", "አል-ኢኽላስ", 1, "قُلْ هُوَ اللَّهُ أَحَدٌ", "Say, 'He is Allah, [who is] One,", "በል፤ እርሱ አላህ አንድ ነው፤"),
         QuranVerse(112, "Al-Ikhlas", "الإخلاص", "አል-ኢኽላስ", 2, "اللَّهُ الصَّمَدُ", "Allah, the Eternal Refuge.", "አላህ የሁሉ መጠጊያ ነው፤"),
@@ -86,7 +86,7 @@ object IslamicData {
     val duas: List<Dua> = listOf(
         Dua(1, "Morning", "Morning Azkar (Praise)", "أذكار الصباح", "የጧት አዝካር", "الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ", "Praise is to Allah Who gave us life after He had caused us to die, and unto Him is the resurrection.", "ምስጋና ለአላህ ይሁን ከገደለን (ካስተኛን) በኋላ ሕያው ላደረገን (ላነቃን)፤ መመለሻም ወደ እርሱ ብቻ ነው።", "To be recited upon waking up.", "ከእንቅልፍ ሲነቁ የሚባል ዚክር።"),
         Dua(2, "Protection", "Seeking Protection", "دُعَاءُ الحِمَايَةِ", "የጥበቃ ዱዓ", "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ", "In the name of Allah, with Whose name nothing on earth or in heaven can cause harm, and He is the All-Hearing, the All-Knowing.", "በአላህ ስም፤ ያ ስሙ ከተጠቀሰ በምድርም ሆነ በሰማይ ምንም ነገር የማይጎዳው፤ እርሱም ሰሚው አዋቂው ነው።", "Recite 3 times in morning and evening for complete protection.", "በጧትና በማታ 3 ጊዜ የሚባል ለሙሉ ጥበቃ。"),
-        Dua(3, "Forgiveness", "Seeking Forgiveness", "طَلَبُ المَغْفِرَةِ", "ምሕረትን መለመን", "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ خَلَقْتَنِي وَأَنَا عับْدُكَ وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ", "O Allah, You are my Lord, there is no deity except You. You created me and I am Your servant, and I abide by Your covenant and promise as much as I can.", "አላህ ሆይ! አንተ ጌታዬ ነህ፤ ከአንተ በቀር ሌላ አምላክ የለም። ፈጠርኸኝ እኔም ባሪያህ ነኝ፤ በቃል ኪዳንህና በገባሁልህ ተስፋ ላይም በቻልኩት አቅም እጸናለሁ።", "The master of seeking forgiveness (Sayyidul Istighfar).", "የምሕረት ጸሎቶች ሁሉ አለቃ (ሰይዱል ኢስቲግፋር)።"),
+        Dua(3, "Forgiveness", "Seeking Forgiveness", "طَلَبُ المَغْفِرَةِ", "ምሕረትን መለመን", "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ خَلَقْتَنِي وَأَنَا عَبْدُكَ وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ", "O Allah, You are my Lord, there is no deity except You. You created me and I am Your servant, and I abide by Your covenant and promise as much as I can.", "አላህ ሆይ! አንተ ጌታዬ ነህ፤ ከአንተ በቀር ሌላ አምላክ የለም። ፈጠርኸኝ እኔም ባሪያህ ነኝ፤ በቃል ኪዳንህና በገባሁልህ ተስፋ ላይም በቻልኩት አቅም እጸናለሁ።", "The master of seeking forgiveness (Sayyidul Istighfar).", "የምሕረት ጸሎቶች ሁሉ አለቃ (ሰይዱል ኢስቲግፋር)።"),
         Dua(4, "Parents", "Dua for Parents", "دُعَاءُ لِلْوَالِدَيْنِ", "ለወላጆች የሚደረግ ዱዓ", "رَّبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا", "My Lord, have mercy upon them as they brought me up [when I was] small.", "ጌታዬ ሆይ! በሕፃንነቴ እንደኮተኮቱኝ እዘንላቸው።", "From Surah Al-Isra (17:24).", "ከሱረቱል ኢስራ የተወሰደ (17:24)።")
     )
 }

@@ -1,9 +1,16 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -12,6 +19,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -54,6 +63,34 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 val coroutineScope = rememberCoroutineScope()
                 var isSharingApk by remember { mutableStateOf(false) }
+
+                // Request POST_NOTIFICATIONS runtime permission on Android 13+
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { _ ->
+                    com.example.alarm.AdhanAlarmScheduler.scheduleAll(context)
+                }
+
+                LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+
+                // Proper Android Back button handling (never exit app from sub-screens or open menu)
+                BackHandler(enabled = showMenuSheet || currentScreen != "home") {
+                    if (showMenuSheet) {
+                        showMenuSheet = false
+                    } else if (currentScreen != "home") {
+                        currentScreen = "home"
+                    }
+                }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -127,214 +164,296 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        // Sliding Bottom Sheet System Menu Overlay
+                        // Luxury Royal Emerald & Gold Bottom Sheet Menu Overlay
                         if (showMenuSheet) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .background(Color.Black.copy(alpha = 0.62f))
                                     .clickable { showMenuSheet = false },
                                 contentAlignment = Alignment.BottomCenter
                             ) {
-                                Card(
+                                Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(enabled = false) {} // prevent tap propagation
-                                        .border(2.dp, Color(0xFFFFCC00), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                                        .widthIn(max = 560.dp)
+                                        .clickable(enabled = false) {}
                                         .testTag("menu_sheet"),
-                                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0A2219)) // Beautiful deep dark teal
+                                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                    color = com.example.ui.theme.SanctuaryPalette.DeepNight,
+                                    border = BorderStroke(1.2.dp, com.example.ui.theme.SanctuaryPalette.GoldBorderStrong),
+                                    tonalElevation = 0.dp
                                 ) {
-                                    Column(
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(24.dp)
-                                            .navigationBarsPadding(),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        // Menu Header
-                                        Text(
-                                            text = if (appLang == "am") "ቢላል ዲጂታል ሲስተም ምናሌ" else "BILAL DIGITAL CLOCK MENU",
-                                            color = Color(0xFFFFCC00),
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                            modifier = Modifier.padding(bottom = 20.dp)
-                                        )
-
-                                        // Grid of Menu Items
-                                        val menuItems = listOf(
-                                            MenuItem(
-                                                "quran",
-                                                IslamicTranslations.get("quran", appLang),
-                                                Icons.Default.Book,
-                                                "quran_menu_item"
-                                            ),
-                                            MenuItem(
-                                                "quran_translation",
-                                                IslamicTranslations.get("quran_read", appLang),
-                                                Icons.Default.Translate,
-                                                "quran_translation_menu_item"
-                                            ),
-                                            MenuItem(
-                                                "quran_audio",
-                                                IslamicTranslations.get("quran_audio", appLang),
-                                                Icons.Default.Audiotrack,
-                                                "quran_audio_menu_item"
-                                            ),
-                                            MenuItem(
-                                                "duas",
-                                                IslamicTranslations.get("duas", appLang),
-                                                Icons.Default.MenuBook,
-                                                "duas_menu_item"
-                                            ),
-                                            MenuItem(
-                                                "qibla",
-                                                IslamicTranslations.get("qibla", appLang),
-                                                Icons.Default.CompassCalibration,
-                                                "qibla_menu_item"
-                                            ),
-                                            MenuItem(
-                                                "tasbih",
-                                                IslamicTranslations.get("tasbih", appLang),
-                                                Icons.Default.FiberManualRecord,
-                                                "tasbih_menu_item"
-                                            ),
-                                            MenuItem(
-                                                "prayers",
-                                                IslamicTranslations.get("prayer_tracker", appLang),
-                                                Icons.Default.DoneAll,
-                                                "prayers_menu_item"
-                                            ),
-                                            MenuItem(
-                                                "settings",
-                                                IslamicTranslations.get("settings", appLang),
-                                                Icons.Default.Settings,
-                                                "settings_menu_item"
+                                            .background(
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        com.example.ui.theme.SanctuaryPalette.EmeraldMid,
+                                                        com.example.ui.theme.SanctuaryPalette.DeepNight
+                                                    )
+                                                )
                                             )
-                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                                                .navigationBarsPadding(),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            // Burnished gold drag handle
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(46.dp)
+                                                    .height(4.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(com.example.ui.theme.SanctuaryPalette.Gold.copy(alpha = 0.65f))
+                                            )
 
-                                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                            for (row in 0 until 4) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                                ) {
-                                                    for (col in 0 until 2) {
-                                                        val itemIndex = row * 2 + col
-                                                        if (itemIndex < menuItems.size) {
-                                                            val item = menuItems[itemIndex]
-                                                            Card(
+                                            Spacer(modifier = Modifier.height(14.dp))
+
+                                            // Header
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column {
+                                                    Text(
+                                                        text = when (appLang) {
+                                                            "am" -> "ምናሌ"
+                                                            "ar" -> "القائمة"
+                                                            else -> "Menu"
+                                                        },
+                                                        color = com.example.ui.theme.SanctuaryPalette.GoldBright,
+                                                        fontSize = 21.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = when (appLang) {
+                                                            "am" -> "ቁርኣን • ዱዓ • ቂብላ • ቅንብሮች"
+                                                            "ar" -> "القرآن • الأذكار • القبلة • الإعدادات"
+                                                            else -> "Quran • Duas • Qibla • Settings"
+                                                        },
+                                                        color = com.example.ui.theme.SanctuaryPalette.TextSecondary,
+                                                        fontSize = 12.sp
+                                                    )
+                                                }
+                                                IconButton(onClick = { showMenuSheet = false }) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                                            .background(com.example.ui.theme.SanctuaryPalette.GoldSubtleBg),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Close,
+                                                            contentDescription = "Close Menu",
+                                                            tint = com.example.ui.theme.SanctuaryPalette.GoldBright,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.height(14.dp))
+                                            HorizontalDivider(color = com.example.ui.theme.SanctuaryPalette.Hairline)
+                                            Spacer(modifier = Modifier.height(16.dp))
+
+                                            // Grid of Menu Items
+                                            val menuItems = listOf(
+                                                MenuItem(
+                                                    "quran",
+                                                    IslamicTranslations.get("quran", appLang),
+                                                    Icons.Default.Book,
+                                                    "quran_menu_item"
+                                                ),
+                                                MenuItem(
+                                                    "quran_translation",
+                                                    IslamicTranslations.get("quran_read", appLang),
+                                                    Icons.Default.Translate,
+                                                    "quran_translation_menu_item"
+                                                ),
+                                                MenuItem(
+                                                    "quran_audio",
+                                                    IslamicTranslations.get("quran_audio", appLang),
+                                                    Icons.Default.Audiotrack,
+                                                    "quran_audio_menu_item"
+                                                ),
+                                                MenuItem(
+                                                    "duas",
+                                                    IslamicTranslations.get("duas", appLang),
+                                                    Icons.Default.MenuBook,
+                                                    "duas_menu_item"
+                                                ),
+                                                MenuItem(
+                                                    "qibla",
+                                                    IslamicTranslations.get("qibla", appLang),
+                                                    Icons.Default.CompassCalibration,
+                                                    "qibla_menu_item"
+                                                ),
+                                                MenuItem(
+                                                    "tasbih",
+                                                    IslamicTranslations.get("tasbih", appLang),
+                                                    Icons.Default.FiberManualRecord,
+                                                    "tasbih_menu_item"
+                                                ),
+                                                MenuItem(
+                                                    "prayers",
+                                                    IslamicTranslations.get("prayer_tracker", appLang),
+                                                    Icons.Default.DoneAll,
+                                                    "prayers_menu_item"
+                                                ),
+                                                MenuItem(
+                                                    "settings",
+                                                    IslamicTranslations.get("settings", appLang),
+                                                    Icons.Default.Settings,
+                                                    "settings_menu_item"
+                                                )
+                                            )
+
+                                            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                                                menuItems.chunked(2).forEach { rowItems ->
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                                    ) {
+                                                        rowItems.forEach { item ->
+                                                            Surface(
                                                                 modifier = Modifier
                                                                     .weight(1f)
-                                                                    .height(85.dp)
+                                                                    .heightIn(min = 90.dp)
                                                                     .clickable {
                                                                         currentScreen = item.id
                                                                         showMenuSheet = false
                                                                     }
                                                                     .testTag(item.testTag),
-                                                                shape = RoundedCornerShape(12.dp),
-                                                                colors = CardDefaults.cardColors(
-                                                                    containerColor = Color(0xFF143B2B) // Slightly lighter dark teal
-                                                                ),
-                                                                border = BorderStroke(1.dp, Color(0xFF2E6B52))
+                                                                shape = RoundedCornerShape(18.dp),
+                                                                color = com.example.ui.theme.SanctuaryPalette.Surface,
+                                                                border = BorderStroke(1.dp, com.example.ui.theme.SanctuaryPalette.GoldBorder)
                                                             ) {
                                                                 Column(
-                                                                    modifier = Modifier.fillMaxSize(),
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .padding(horizontal = 10.dp, vertical = 14.dp),
                                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                                     verticalArrangement = Arrangement.Center
                                                                 ) {
-                                                                    Icon(
-                                                                        imageVector = item.icon,
-                                                                        contentDescription = item.label,
-                                                                        tint = Color(0xFFFFCC00),
-                                                                        modifier = Modifier.size(28.dp)
-                                                                    )
-                                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(44.dp)
+                                                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                                                            .background(com.example.ui.theme.SanctuaryPalette.GoldSubtleBg)
+                                                                            .border(
+                                                                                1.dp,
+                                                                                com.example.ui.theme.SanctuaryPalette.Gold.copy(alpha = 0.45f),
+                                                                                androidx.compose.foundation.shape.CircleShape
+                                                                            ),
+                                                                        contentAlignment = Alignment.Center
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = item.icon,
+                                                                            contentDescription = item.label,
+                                                                            tint = com.example.ui.theme.SanctuaryPalette.GoldBright,
+                                                                            modifier = Modifier.size(22.dp)
+                                                                        )
+                                                                    }
+                                                                    Spacer(modifier = Modifier.height(9.dp))
                                                                     Text(
                                                                         text = item.label,
-                                                                        color = Color.White,
-                                                                        fontSize = 12.sp,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        textAlign = TextAlign.Center
+                                                                        color = com.example.ui.theme.SanctuaryPalette.TextPrimary,
+                                                                        fontSize = 13.sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        textAlign = TextAlign.Center,
+                                                                        maxLines = 2
                                                                     )
                                                                 }
                                                             }
                                                         }
+                                                        if (rowItems.size == 1) {
+                                                            Spacer(modifier = Modifier.weight(1f))
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
 
-                                        Spacer(modifier = Modifier.height(18.dp))
+                                            Spacer(modifier = Modifier.height(18.dp))
 
-                                        // Share App APK Button
-                                        Button(
-                                            onClick = {
-                                                if (!isSharingApk) {
-                                                    isSharingApk = true
-                                                    coroutineScope.launch {
-                                                        AppSharer.shareAppApk(context, appLang)
-                                                        isSharingApk = false
+                                            // Solid Burnished Gold Share App APK Button
+                                            Button(
+                                                onClick = {
+                                                    if (!isSharingApk) {
+                                                        isSharingApk = true
+                                                        coroutineScope.launch {
+                                                            AppSharer.shareAppApk(context, appLang)
+                                                            isSharingApk = false
+                                                        }
                                                     }
-                                                }
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 48.dp)
-                                                .testTag("share_app_menu_button"),
-                                            shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(1.5.dp, Color(0xFFFFCC00)),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F5A44))
-                                        ) {
-                                            if (isSharingApk) {
-                                                CircularProgressIndicator(
-                                                    color = Color(0xFFFFCC00),
-                                                    strokeWidth = 2.dp,
-                                                    modifier = Modifier.size(18.dp)
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 52.dp)
+                                                    .testTag("share_app_menu_button"),
+                                                shape = RoundedCornerShape(16.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = com.example.ui.theme.SanctuaryPalette.Gold,
+                                                    contentColor = com.example.ui.theme.SanctuaryPalette.TextOnGold
                                                 )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.Default.Share,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFFFFCC00),
-                                                    modifier = Modifier.size(20.dp)
+                                            ) {
+                                                if (isSharingApk) {
+                                                    CircularProgressIndicator(
+                                                        color = com.example.ui.theme.SanctuaryPalette.TextOnGold,
+                                                        strokeWidth = 2.dp,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Share,
+                                                        contentDescription = null,
+                                                        tint = com.example.ui.theme.SanctuaryPalette.TextOnGold,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = when (appLang) {
+                                                        "am" -> "አፑን አጋራ (Share APK)"
+                                                        "ar" -> "مشاركة التطبيق (APK)"
+                                                        else -> "Share App (APK)"
+                                                    },
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.5.sp
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = when (appLang) {
-                                                    "am" -> "አፑን አጋራ (Share APK)"
-                                                    "ar" -> "مشاركة التطبيق (APK)"
-                                                    else -> "Share App (APK)"
-                                                },
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp
-                                            )
-                                        }
 
-                                        Spacer(modifier = Modifier.height(12.dp))
+                                            Spacer(modifier = Modifier.height(10.dp))
 
-                                        // Close Menu Sheet Button
-                                        Button(
-                                            onClick = { showMenuSheet = false },
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.5f)
-                                                .heightIn(min = 48.dp),
-                                            shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.5.dp, Color(0xFFFFCC00)),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color.Black)
-                                        ) {
-                                            Text(
-                                                text = when (appLang) {
-                                                    "am" -> "ዝጋ"
-                                                    "ar" -> "إغلاق"
-                                                    else -> "Close"
-                                                },
-                                                color = Color(0xFFFFCC00),
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            // Close Menu Sheet Button
+                                            OutlinedButton(
+                                                onClick = { showMenuSheet = false },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp),
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = BorderStroke(1.dp, com.example.ui.theme.SanctuaryPalette.GoldBorder),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = Color.Transparent,
+                                                    contentColor = com.example.ui.theme.SanctuaryPalette.TextSecondary
+                                                )
+                                            ) {
+                                                Text(
+                                                    text = when (appLang) {
+                                                        "am" -> "ዝጋ"
+                                                        "ar" -> "إغلاق"
+                                                        else -> "Close"
+                                                    },
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
                                         }
                                     }
                                 }
