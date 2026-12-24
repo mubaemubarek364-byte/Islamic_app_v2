@@ -41,6 +41,14 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     private val _autoAdhanEnabled = MutableStateFlow(true)
     val autoAdhanEnabled: StateFlow<Boolean> = _autoAdhanEnabled.asStateFlow()
 
+    // World language for Quran translation (65+ languages, offline core: am/en/ar)
+    private val _quranTranslationLang = MutableStateFlow("am")
+    val quranTranslationLang: StateFlow<String> = _quranTranslationLang.asStateFlow()
+
+    // Allow fetching/auto-translating non-bundled world languages when online
+    private val _onlineAutoTranslateEnabled = MutableStateFlow(true)
+    val onlineAutoTranslateEnabled: StateFlow<Boolean> = _onlineAutoTranslateEnabled.asStateFlow()
+
     // Prayer time calibration offsets (in minutes)
     private val _fajrOffset = MutableStateFlow(0)
     val fajrOffset: StateFlow<Int> = _fajrOffset.asStateFlow()
@@ -229,6 +237,9 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         val savedAutoAdhan = prefs.getBoolean("auto_adhan_enabled", true)
         _autoAdhanEnabled.value = savedAutoAdhan
 
+        _quranTranslationLang.value = prefs.getString("quran_translation_lang", savedLang) ?: savedLang
+        _onlineAutoTranslateEnabled.value = prefs.getBoolean("online_auto_translate_enabled", true)
+
         _fajrOffset.value = prefs.getInt("offset_Fajr", 0)
         _dhuhrOffset.value = prefs.getInt("offset_Dhuhr", 0)
         _asrOffset.value = prefs.getInt("offset_Asr", 0)
@@ -303,8 +314,15 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun selectedTimeZone(): TimeZone {
+        val offsetMs = Math.round(_timezoneOffset.value * 3600000.0).toInt()
+        val id = WorldLocations.formatUtcOffset(_timezoneOffset.value)
+        return SimpleTimeZone(offsetMs, id)
+    }
+
     private fun calibratedNow(): Calendar {
-        val now = Calendar.getInstance()
+        val tz = selectedTimeZone()
+        val now = Calendar.getInstance(tz)
         val offset = _clockOffsetMinutes.value
         if (offset != 0) {
             now.add(Calendar.MINUTE, offset)
@@ -332,12 +350,11 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     private fun startClockTicker() {
         clockJob?.cancel()
         clockJob = viewModelScope.launch {
-            val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             while (true) {
-                val now = Calendar.getInstance()
-                val offset = _clockOffsetMinutes.value
-                if (offset != 0) {
-                    now.add(Calendar.MINUTE, offset)
+                val tz = selectedTimeZone()
+                val now = calibratedNow()
+                val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                    timeZone = tz
                 }
                 _currentDateTime.value = now
                 _currentDateString.value = sdfDate.format(now.time)
@@ -412,10 +429,11 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     private fun updateNextPrayerCountdown(now: Calendar) {
         val times = _prayerTimes.value ?: return
 
-        // Parse times to Calendar instances
-        val sdf = SimpleDateFormat("HH:mm", Locale.US)
-        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-        val datePrefix = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now.time)
+        // Parse times to Calendar instances in the selected city's timezone
+        val tz = selectedTimeZone()
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = tz }
+        val dateOnlyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+        val datePrefix = dateOnlyFormat.format(now.time)
 
         // Track the 5 obligatory prayers (Adhans) — Shuruq (Sunrise) is NOT an Adhan!
         val prayerTimeMap = listOf(
@@ -434,7 +452,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         for ((name, timeStr) in prayerTimeMap) {
             try {
                 val fullTimeStr = "$datePrefix $timeStr:00"
-                val pCal = Calendar.getInstance()
+                val pCal = Calendar.getInstance(tz)
                 pCal.time = format.parse(fullTimeStr) ?: Date()
                 if (pCal.timeInMillis > nowMs) {
                     nextName = name
@@ -449,11 +467,13 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         // If all prayers today have passed, next prayer is Fajr tomorrow
         if (nextMs == 0L) {
             try {
-                val tomCal = Calendar.getInstance()
-                tomCal.add(Calendar.DAY_OF_YEAR, 1)
-                val tomPrefix = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tomCal.time)
+                val tomCal = Calendar.getInstance(tz).apply {
+                    timeInMillis = nowMs
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+                val tomPrefix = dateOnlyFormat.format(tomCal.time)
                 val fullTimeStr = "$tomPrefix ${times.fajr}:00"
-                val pCal = Calendar.getInstance()
+                val pCal = Calendar.getInstance(tz)
                 pCal.time = format.parse(fullTimeStr) ?: Date()
                 nextName = "Fajr"
                 nextMs = pCal.timeInMillis
@@ -489,7 +509,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         for ((name, timeStr) in eqamaTimeMap) {
             try {
                 val fullTimeStr = "$datePrefix $timeStr:00"
-                val pCal = Calendar.getInstance()
+                val pCal = Calendar.getInstance(tz)
                 pCal.time = format.parse(fullTimeStr) ?: Date()
                 if (pCal.timeInMillis > nowMs) {
                     nextIqamaName = name
@@ -504,11 +524,13 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         // If all Iqamahs today have passed, next Iqamah is Fajr tomorrow
         if (nextIqamaMs == 0L) {
             try {
-                val tomCal = Calendar.getInstance()
-                tomCal.add(Calendar.DAY_OF_YEAR, 1)
-                val tomPrefix = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tomCal.time)
+                val tomCal = Calendar.getInstance(tz).apply {
+                    timeInMillis = nowMs
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+                val tomPrefix = dateOnlyFormat.format(tomCal.time)
                 val fullTimeStr = "$tomPrefix ${addMinutes(times.fajr, _fajrEqamaWait.value)}:00"
-                val pCal = Calendar.getInstance()
+                val pCal = Calendar.getInstance(tz)
                 pCal.time = format.parse(fullTimeStr) ?: Date()
                 nextIqamaName = "Fajr"
                 nextIqamaMs = pCal.timeInMillis
@@ -534,6 +556,22 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         repository.setAppLanguage(lang)
         val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
         prefs.edit().putString("language", lang).apply()
+    }
+
+    fun setQuranTranslationLang(code: String) {
+        _quranTranslationLang.value = code
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putString("quran_translation_lang", code).apply()
+        // If one of the UI-localized core languages, also keep appLanguage aligned if desired
+        if (code == "am" || code == "en" || code == "ar") {
+            setLanguage(code)
+        }
+    }
+
+    fun setOnlineAutoTranslateEnabled(enabled: Boolean) {
+        _onlineAutoTranslateEnabled.value = enabled
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("online_auto_translate_enabled", enabled).apply()
     }
 
     fun setTimezoneOffset(offset: Double) {
@@ -621,6 +659,34 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             putFloat("longitude", lng.toFloat())
         }.apply()
         refreshTimesAndAlarms(rescheduleAlarms = true)
+    }
+
+    /**
+     * Atomically updates city, country, coordinates, UTC timezone offset,
+     * and recommended calculation method when selecting any worldwide location.
+     */
+    fun selectWorldLocation(loc: WorldLocation) {
+        repository.setLocation(loc.displayName, loc.latitude, loc.longitude)
+        repository.setCalculationMethod(loc.recommendedMethod)
+        _timezoneOffset.value = loc.timezoneOffset
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            putString("city_name", loc.displayName)
+            putFloat("latitude", loc.latitude.toFloat())
+            putFloat("longitude", loc.longitude.toFloat())
+            putFloat("timezone_offset", loc.timezoneOffset.toFloat())
+            putString("calc_method", loc.recommendedMethod.name)
+        }.apply()
+        refreshTimesAndAlarms(rescheduleAlarms = true)
+        try {
+            com.example.worker.AdhanNotificationWorker.schedulePrayerNotifications(
+                getApplication(),
+                loc.latitude,
+                loc.longitude
+            )
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
     }
 
     // Prayer checking logger

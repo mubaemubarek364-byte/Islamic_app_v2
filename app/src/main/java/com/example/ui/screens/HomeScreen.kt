@@ -6,47 +6,59 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.PrayerTimesCalculator
 import com.example.ui.IslamicViewModel
+import com.example.ui.components.SevenSegmentDisplay
 import com.example.ui.theme.AppSansFontFamily
 import com.example.ui.theme.ClockMonoFontFamily
 import com.example.ui.theme.QuranArabicFontFamily
-import com.example.ui.theme.SanctuaryBackdrop
-import com.example.ui.theme.SanctuaryPalette
-import java.text.SimpleDateFormat
 import java.time.chrono.HijrahDate
-import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoField
 import java.util.*
+
+// Traditional Mosque LED Wall Clock Palette (matching user's reference photo)
+private object MosqueClockColors {
+    val CreamPanel = Color(0xFFF3E7C9)
+    val MahoganyDark = Color(0xFF3E1C0C)
+    val MahoganyMid = Color(0xFF6B3418)
+    val MahoganyTrim = Color(0xFF8C4924)
+    val GoldTrim = Color(0xFFD5A94E)
+    val TanPillar = Color(0xFFC68A47)
+    val TanPillarBorder = Color(0xFF9E682B)
+    val LedBlack = Color(0xFF060606)
+    val LedBorder = Color(0xFF2B2219)
+    val RedOn = Color(0xFFFF1B1B)
+    val RedOff = Color(0xFF260505)
+    val GreenOn = Color(0xFF00E65A)
+    val GreenOff = Color(0xFF042611)
+    val YellowOn = Color(0xFFFFD426)
+    val YellowOff = Color(0xFF292205)
+    val InkBlack = Color(0xFF14100C)
+}
 
 @Composable
 fun HomeScreen(
@@ -63,7 +75,6 @@ fun HomeScreen(
     val tempVal by viewModel.temperature.collectAsState()
     val appLang by viewModel.appLanguage.collectAsState()
     val timezoneOffset by viewModel.timezoneOffset.collectAsState()
-    val autoAdhanEnabled by viewModel.autoAdhanEnabled.collectAsState()
 
     val fajrEqamaWait by viewModel.fajrEqamaWait.collectAsState()
     val dhuhrEqamaWait by viewModel.dhuhrEqamaWait.collectAsState()
@@ -81,7 +92,7 @@ fun HomeScreen(
     var selectedPrayerToAdjust by remember { mutableStateOf<String?>(null) }
     var showClockAdjustmentDialog by remember { mutableStateOf(false) }
 
-    // Clock formatting
+    // Time fields
     val hour24 = currentDateTime.get(Calendar.HOUR_OF_DAY)
     val isPm = hour24 >= 12
     val hour12 = currentDateTime.get(Calendar.HOUR)
@@ -90,33 +101,38 @@ fun HomeScreen(
     val second = currentDateTime.get(Calendar.SECOND)
     val timeString = String.format(Locale.US, "%02d:%02d", displayHour, minute)
     val secString = String.format(Locale.US, "%02d", second)
-    val amPmLabel = if (isPm) "PM" else "AM"
 
-    // Dates (Gregorian + Hijri)
-    val gregDateString = remember(currentDateTime) {
-        SimpleDateFormat("EEE, dd MMM yyyy", Locale.US).format(currentDateTime.time)
-    }
-    val hijriDateString = remember(currentDateTime.get(Calendar.DAY_OF_YEAR)) {
+    // Dates in numeric LED format matching reference clock: "DD  MM  YYYY"
+    val gregDay = currentDateTime.get(Calendar.DAY_OF_MONTH)
+    val gregMonth = currentDateTime.get(Calendar.MONTH) + 1
+    val gregYear = currentDateTime.get(Calendar.YEAR)
+    val gregLedDate = String.format(Locale.US, "%02d %02d %04d", gregDay, gregMonth, gregYear)
+
+    val hijriLedDate = remember(gregDay, gregMonth, gregYear) {
         try {
-            val date = HijrahDate.now()
-            DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.US).format(date) + " AH"
-        } catch (e: Throwable) {
-            "29 Muharram 1448 AH"
+            val h = HijrahDate.now()
+            String.format(
+                Locale.US,
+                "%02d %02d %04d",
+                h.get(ChronoField.DAY_OF_MONTH),
+                h.get(ChronoField.MONTH_OF_YEAR),
+                h.get(ChronoField.YEAR)
+            )
+        } catch (_: Throwable) {
+            "29 01 1448"
         }
     }
 
-    // Smooth toggle between Gregorian & Hijri in compact header chip OR display both nicely
-    var showHijriFirst by remember { mutableStateOf(false) }
+    var showHijriDate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(5000)
-            showHijriFirst = !showHijriFirst
+            kotlinx.coroutines.delay(4500)
+            showHijriDate = !showHijriDate
         }
     }
 
     val dayOfWeek = currentDateTime.get(Calendar.DAY_OF_WEEK) // SUN=1..SAT=7
-    val shortDays = listOf("S", "M", "T", "W", "T", "F", "S")
-    val dayNames = listOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
+    val days = listOf("SUN", "MON", "TUES", "WED", "THURS", "FRI", "SAT")
 
     val times = prayerTimes ?: PrayerTimesCalculator.PrayerTimes(
         fajr = "05:21",
@@ -135,14 +151,9 @@ fun HomeScreen(
             val m = parts[1].toInt()
             val h12 = if (h % 12 == 0) 12 else h % 12
             String.format(Locale.US, "%02d:%02d", h12, m)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             time24
         }
-    }
-
-    fun tzLabel(offset: Double): String {
-        val h = offset.toInt()
-        return if (offset >= 0) "UTC+$h" else "UTC$h"
     }
 
     val fajrEqama = addMinutes(times.fajr, fajrEqamaWait)
@@ -151,590 +162,600 @@ fun HomeScreen(
     val maghribEqama = addMinutes(times.maghrib, maghribEqamaWait)
     val ishaEqama = addMinutes(times.isha, ishaEqamaWait)
 
-    val displayNextPrayer = when (appLang) {
-        "am" -> when (nextPrayerName.lowercase(Locale.US)) {
-            "fajr" -> "ፈጅር"
-            "dhuhr", "zuhr" -> "ዙህር"
-            "asr" -> "ዐስር"
-            "maghrib", "magrib" -> "መግሪብ"
-            "isha" -> "ዒሻእ"
-            else -> nextPrayerName
-        }
-        "ar" -> when (nextPrayerName.lowercase(Locale.US)) {
-            "fajr" -> "الفجر"
-            "dhuhr", "zuhr" -> "الظهر"
-            "asr" -> "العصر"
-            "maghrib", "magrib" -> "المغرب"
-            "isha" -> "العشاء"
-            else -> nextPrayerName
-        }
-        else -> when (nextPrayerName.lowercase(Locale.US)) {
-            "dhuhr", "zuhr" -> "Dhuhr"
-            "maghrib", "magrib" -> "Maghrib"
-            else -> nextPrayerName
-        }
+    val countdownShort = if (nextPrayerCountdown.length >= 5) nextPrayerCountdown.take(5) else "00:00"
+    val nextLabel = when (nextPrayerName.lowercase(Locale.US)) {
+        "fajr" -> "AL FAJR"
+        "dhuhr", "zuhr" -> "AL ZUHR"
+        "asr" -> "AL ASR"
+        "maghrib", "magrib" -> "MAGRIB"
+        "isha" -> "AL ISHA"
+        else -> "AL ${nextPrayerName.uppercase(Locale.US)}"
     }
 
     val prayerRows = listOf(
-        HomePrayerRow("Fajr", "الفجر", if (appLang == "am") "ፈጅር" else "Fajr", times.fajr, fajrEqama, false),
-        HomePrayerRow(null, "الشروق", if (appLang == "am") "ፀሐይ መውጫ" else "Shuruq", times.sunrise, "--:--", true),
-        HomePrayerRow("Dhuhr", "الظهر", if (appLang == "am") "ዙህር" else "Dhuhr", times.dhuhr, zuhrEqama, false),
-        HomePrayerRow("Asr", "العصر", if (appLang == "am") "ዐስር" else "Asr", times.asr, asrEqama, false),
-        HomePrayerRow("Maghrib", "المغرب", if (appLang == "am") "መግሪብ" else "Maghrib", times.maghrib, maghribEqama, false),
-        HomePrayerRow("Isha", "العشاء", if (appLang == "am") "ዒሻእ" else "Isha", times.isha, ishaEqama, false)
+        LedPrayerRow("Fajr", "الفجر", "AL FAJR", times.fajr, fajrEqama, false),
+        LedPrayerRow(null, "الشروق / الضحى", "AL DHUHA/SHURQ", times.sunrise, "--:--", true),
+        LedPrayerRow("Dhuhr", "الظهر", "AL ZUHR", times.dhuhr, zuhrEqama, false),
+        LedPrayerRow("Asr", "العصر", "AL ASR", times.asr, asrEqama, false),
+        LedPrayerRow("Maghrib", "المغرب", "MAGRIB", times.maghrib, maghribEqama, false),
+        LedPrayerRow("Isha", "العشاء", "AL ISHA", times.isha, ishaEqama, false)
     )
 
-    val normalizedNext = nextPrayerName.lowercase(Locale.US).let {
-        when (it) {
-            "zuhr" -> "dhuhr"
-            "magrib" -> "maghrib"
-            else -> it
-        }
-    }
+    val previewPainter = if (LocalInspectionMode.current) {
+        painterResource(R.drawable.img_mosque_arch_frame_1798100913972)
+    } else null
 
-    SanctuaryBackdrop(modifier = modifier) {
-        Column(
+    // Outer Carved Wooden Mosque Wall Clock Frame
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        MosqueClockColors.MahoganyDark,
+                        MosqueClockColors.MahoganyMid,
+                        MosqueClockColors.MahoganyDark
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        // Ornate carved frame border with inner cream arch canvas
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .clip(RoundedCornerShape(16.dp))
+                .border(3.dp, MosqueClockColors.GoldTrim, RoundedCornerShape(16.dp))
+                .background(MosqueClockColors.CreamPanel)
         ) {
-            // 1. TOP BAR: Menu | Location Pill | Quick Settings
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = onMenuClick,
-                    shape = RoundedCornerShape(14.dp),
-                    color = SanctuaryPalette.Gold,
-                    contentColor = SanctuaryPalette.TextOnGold,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("home_menu_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = "Open Menu",
-                            modifier = Modifier.size(20.dp)
+            // Top carved mahogany & golden floral arabesque arch crown artwork
+            AsyncImage(
+                model = R.drawable.img_mosque_arch_frame_1798100913972,
+                contentDescription = null,
+                placeholder = previewPainter,
+                error = previewPainter,
+                contentScale = ContentScale.FillWidth,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(145.dp)
+                    .align(Alignment.TopCenter)
+            )
+
+            // Side carved wooden fluted rails (slim so LED boxes stay wide and bold!)
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(8.dp)
+                    .align(Alignment.CenterStart)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(MosqueClockColors.MahoganyDark, MosqueClockColors.MahoganyTrim, MosqueClockColors.MahoganyDark)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (appLang == "am") "ሜኑ" else if (appLang == "ar") "القائمة" else "Menu",
-                            fontFamily = AppSansFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                    )
+                    .drawBehind {
+                        drawLine(
+                            MosqueClockColors.GoldTrim,
+                            Offset(size.width, 0f),
+                            Offset(size.width, size.height),
+                            strokeWidth = 2.dp.toPx()
                         )
                     }
-                }
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(8.dp)
+                    .align(Alignment.CenterEnd)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(MosqueClockColors.MahoganyDark, MosqueClockColors.MahoganyTrim, MosqueClockColors.MahoganyDark)
+                        )
+                    )
+                    .drawBehind {
+                        drawLine(
+                            MosqueClockColors.GoldTrim,
+                            Offset(0f, 0f),
+                            Offset(0f, size.height),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                    }
+            )
 
-                // Location & Timezone Pill (tappable -> Settings)
-                Surface(
-                    onClick = onNavigateToSettings,
-                    shape = RoundedCornerShape(14.dp),
-                    color = SanctuaryPalette.Surface,
-                    border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp)
-                        .heightIn(min = 48.dp)
-                ) {
+            // Bottom mahogany sill
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(MosqueClockColors.MahoganyDark)
+                    .drawBehind {
+                        drawLine(
+                            MosqueClockColors.GoldTrim,
+                            Offset(0f, 0f),
+                            Offset(size.width, 0f),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                    }
+            )
+
+            // MAIN INTERIOR CLOCK CONTENT
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 18.dp, end = 18.dp, top = 74.dp, bottom = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // 1. AM/PM Dots + MAIN RED 7-SEGMENT LED CLOCK
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LocationOn,
-                            contentDescription = null,
-                            tint = SanctuaryPalette.GoldBright,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = locationName.substringBefore(",").trim(),
-                                fontFamily = AppSansFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = SanctuaryPalette.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${tzLabel(timezoneOffset)} • ${tempVal}°C",
-                                fontFamily = AppSansFontFamily,
-                                fontSize = 10.sp,
-                                color = SanctuaryPalette.TextSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                // Adhan / Settings quick action
-                Surface(
-                    onClick = onNavigateToSettings,
-                    shape = RoundedCornerShape(14.dp),
-                    color = SanctuaryPalette.Surface,
-                    border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (autoAdhanEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-                            contentDescription = "Settings",
-                            tint = if (autoAdhanEnabled) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 2. BISMILLAH CALLIGRAPHY HEADER
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Text(
-                    text = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
-                    fontFamily = QuranArabicFontFamily,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SanctuaryPalette.GoldSoft,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 3. HERO SANCTUARY CLOCK & NEXT ADHAN COUNTDOWN CARD
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.4.dp, SanctuaryPalette.GoldBorderStrong)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    SanctuaryPalette.SurfaceActive,
-                                    SanctuaryPalette.Surface,
-                                    SanctuaryPalette.DeepNight
-                                )
-                            )
-                        )
-                        .padding(horizontal = 18.dp, vertical = 18.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Tappable Clock Display
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { showClockAdjustmentDialog = true }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.Center
+                        // AM / PM Column
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(end = 10.dp)
                         ) {
-                            Text(
-                                text = timeString,
-                                fontFamily = ClockMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 54.sp,
-                                color = SanctuaryPalette.TextPrimary,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.testTag("led_current_time")
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column(
-                                modifier = Modifier.padding(bottom = 9.dp),
-                                horizontalAlignment = Alignment.Start
-                            ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = secString,
-                                    fontFamily = ClockMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = SanctuaryPalette.GoldBright
-                                )
-                                Text(
-                                    text = amPmLabel,
+                                    text = "AM",
                                     fontFamily = AppSansFontFamily,
+                                    color = if (!isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    color = SanctuaryPalette.Gold
+                                    fontSize = 13.sp
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(if (!isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack)
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "PM",
+                                    fontFamily = AppSansFontFamily,
+                                    color = if (isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack)
                                 )
                             }
                         }
 
-                        // Subtle calibration hint
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable { showClockAdjustmentDialog = true }
+                        // Pure Black 7-Segment LED Clock Box (tappable to calibrate)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MosqueClockColors.LedBlack)
+                                .border(2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(8.dp))
+                                .clickable { showClockAdjustmentDialog = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("led_current_time")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = null,
-                                tint = SanctuaryPalette.TextSecondary.copy(alpha = 0.8f),
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                SevenSegmentDisplay(
+                                    text = timeString,
+                                    activeColor = MosqueClockColors.RedOn,
+                                    dimColor = MosqueClockColors.RedOff,
+                                    digitHeight = 46.dp,
+                                    digitSpacing = 4.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                SevenSegmentDisplay(
+                                    text = secString,
+                                    activeColor = MosqueClockColors.RedOn,
+                                    dimColor = MosqueClockColors.RedOff,
+                                    digitHeight = 20.dp,
+                                    digitSpacing = 2.dp,
+                                    modifier = Modifier.padding(bottom = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // 2. TIME TO [PRAYER] + RED 7-SEGMENT COUNTDOWN
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onNavigateToSettings() }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(end = 12.dp)
+                        ) {
                             Text(
-                                text = if (clockOffsetMinutes == 0) {
-                                    if (appLang == "am") "ሰዓቱን ለማስተካከል ይንኩ" else "Tap time to calibrate"
-                                } else {
-                                    val sign = if (clockOffsetMinutes > 0) "+" else ""
-                                    if (appLang == "am") "ማስተካከያ: $sign$clockOffsetMinutes ደቂቃ" else "Calibrated: $sign$clockOffsetMinutes min"
-                                },
+                                text = "TIME TO",
                                 fontFamily = AppSansFontFamily,
                                 fontSize = 11.sp,
-                                color = SanctuaryPalette.TextSecondary
+                                fontWeight = FontWeight.Bold,
+                                color = MosqueClockColors.InkBlack
+                            )
+                            Text(
+                                text = nextLabel,
+                                fontFamily = AppSansFontFamily,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MosqueClockColors.InkBlack
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MosqueClockColors.LedBlack)
+                                .border(1.5.dp, MosqueClockColors.LedBorder, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .testTag("led_countdown")
+                        ) {
+                            SevenSegmentDisplay(
+                                text = countdownShort,
+                                activeColor = MosqueClockColors.RedOn,
+                                dimColor = MosqueClockColors.RedOff,
+                                digitHeight = 27.dp,
+                                digitSpacing = 3.dp
+                            )
+                        }
+                    }
+                }
+
+                // 3. WEEKDAY INDICATORS (dot above day; today highlighted in bright RED)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    days.forEachIndexed { index, day ->
+                        val isToday = dayOfWeek == index + 1
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isToday) MosqueClockColors.RedOn else MosqueClockColors.InkBlack)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = day,
+                                fontFamily = AppSansFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = if (isToday) MosqueClockColors.RedOn else MosqueClockColors.InkBlack
+                            )
+                        }
+                    }
+                }
+
+                // 4. DATE LED BOX: [ميلادي / GREG •] [ 24 12 2026 ] [• هجري / HIJRI]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "ميلادي",
+                            fontFamily = QuranArabicFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!showHijriDate) MosqueClockColors.RedOn else MosqueClockColors.InkBlack
+                        )
+                        Text(
+                            text = "GREG",
+                            fontFamily = AppSansFontFamily,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!showHijriDate) MosqueClockColors.RedOn else MosqueClockColors.InkBlack
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (!showHijriDate) MosqueClockColors.RedOn else MosqueClockColors.InkBlack)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MosqueClockColors.LedBlack)
+                            .border(1.5.dp, MosqueClockColors.LedBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Crossfade(targetState = showHijriDate, label = "led_date_fade") { isHijri ->
+                            SevenSegmentDisplay(
+                                text = if (isHijri) hijriLedDate else gregLedDate,
+                                activeColor = MosqueClockColors.RedOn,
+                                dimColor = MosqueClockColors.RedOff,
+                                digitHeight = 24.dp,
+                                digitSpacing = 3.dp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (showHijriDate) MosqueClockColors.RedOn else MosqueClockColors.InkBlack)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "هجري",
+                            fontFamily = QuranArabicFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (showHijriDate) MosqueClockColors.RedOn else MosqueClockColors.InkBlack
+                        )
+                        Text(
+                            text = "HIJRI",
+                            fontFamily = AppSansFontFamily,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (showHijriDate) MosqueClockColors.RedOn else MosqueClockColors.InkBlack
+                        )
+                    }
+                }
+
+                // 5. EQAMA (LEFT - GREEN) | TAN PRAYER NAMES PILLAR | AZAN (RIGHT - RED)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "EQAMA الإقامة",
+                            fontFamily = AppSansFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MosqueClockColors.InkBlack,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(114.dp))
+                        Text(
+                            text = "AZAN الأذان",
+                            fontFamily = AppSansFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MosqueClockColors.InkBlack,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        // Caramel-tan center column behind prayer names
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(116.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MosqueClockColors.TanPillar)
+                                    .border(1.dp, MosqueClockColors.TanPillarBorder, RoundedCornerShape(8.dp))
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Full-width Date Strip (both Gregorian & Hijri cleanly visible, zero clipping!)
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = SanctuaryPalette.DeepNight.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
-                            modifier = Modifier.fillMaxWidth()
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Crossfade(
-                                targetState = showHijriFirst,
-                                label = "date_toggle"
-                            ) { hijriFocus ->
+                            prayerRows.forEach { row ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .heightIn(min = 50.dp)
+                                        .clickable(enabled = row.key != null) {
+                                            if (row.key != null) selectedPrayerToAdjust = row.key
+                                        },
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CalendarMonth,
-                                            contentDescription = null,
-                                            tint = SanctuaryPalette.GoldBright,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(
-                                                text = if (hijriFocus) hijriDateString else gregDateString,
-                                                fontFamily = AppSansFontFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                color = SanctuaryPalette.GoldSoft,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = if (hijriFocus) gregDateString else hijriDateString,
-                                                fontFamily = AppSansFontFamily,
-                                                fontSize = 11.sp,
-                                                color = SanctuaryPalette.TextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = SanctuaryPalette.GoldSubtleBg
-                                    ) {
-                                        Text(
-                                            text = if (hijriFocus) "هجري" else "GREG",
-                                            fontFamily = if (hijriFocus) QuranArabicFontFamily else AppSansFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            color = SanctuaryPalette.GoldBright,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Next Adhan Countdown Banner
-                        Surface(
-                            onClick = onNavigateToSettings,
-                            shape = RoundedCornerShape(16.dp),
-                            color = SanctuaryPalette.GoldSubtleBg,
-                            border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = when (appLang) {
-                                            "am" -> "ቀጣዩ አዛን"
-                                            "ar" -> "الأذان القادم"
-                                            else -> "NEXT ADHAN"
-                                        },
-                                        fontFamily = AppSansFontFamily,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SanctuaryPalette.Gold,
-                                        letterSpacing = 0.8.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = displayNextPrayer,
-                                        fontFamily = if (appLang == "ar") QuranArabicFontFamily else AppSansFontFamily,
-                                        fontSize = 19.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SanctuaryPalette.TextPrimary
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Schedule,
-                                        contentDescription = null,
-                                        tint = SanctuaryPalette.GoldBright,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = nextPrayerCountdown,
-                                        fontFamily = ClockMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
-                                        color = SanctuaryPalette.GoldBright,
-                                        modifier = Modifier.testTag("led_countdown")
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Weekday Ribbon
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            dayNames.forEachIndexed { index, label ->
-                                val isToday = dayOfWeek == index + 1
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isToday) SanctuaryPalette.Gold else Color.Transparent)
-                                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontFamily = AppSansFontFamily,
-                                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 10.sp,
-                                        color = if (isToday) SanctuaryPalette.TextOnGold else SanctuaryPalette.TextSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 4. PRAYER SCHEDULE TABLE HEADER
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (appLang == "am") "ሰላት" else if (appLang == "ar") "الصلاة" else "PRAYER",
-                    fontFamily = AppSansFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SanctuaryPalette.Gold,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier.weight(1.4f)
-                )
-                Text(
-                    text = if (appLang == "am") "አዛን" else if (appLang == "ar") "الأذان" else "ADHAN",
-                    fontFamily = AppSansFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SanctuaryPalette.Gold,
-                    letterSpacing = 0.8.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(0.95f)
-                )
-                Text(
-                    text = if (appLang == "am") "ኢቃማ" else if (appLang == "ar") "الإقامة" else "IQAMAH",
-                    fontFamily = AppSansFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SanctuaryPalette.Gold,
-                    letterSpacing = 0.8.sp,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(0.95f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // 5. UNIFIED PRAYER TIMES ROWS (tap any prayer row to adjust offset & Iqamah!)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                prayerRows.forEach { row ->
-                    val isNext = row.key != null && row.key.lowercase(Locale.US) == normalizedNext
-                    val bgColor = when {
-                        isNext -> SanctuaryPalette.SurfaceActive
-                        row.isSunrise -> SanctuaryPalette.DeepNight.copy(alpha = 0.55f)
-                        else -> SanctuaryPalette.Surface
-                    }
-                    val borderColor = if (isNext) SanctuaryPalette.GoldBright else SanctuaryPalette.GoldBorder
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 58.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = bgColor,
-                        border = BorderStroke(if (isNext) 1.5.dp else 1.dp, borderColor),
-                        onClick = {
-                            if (row.key != null) selectedPrayerToAdjust = row.key
-                        },
-                        enabled = row.key != null
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Prayer Name (Arabic in Amiri + English/Amharic)
-                            Row(
-                                modifier = Modifier.weight(1.4f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (row.isSunrise) {
+                                    // LEFT: EQAMA (GREEN 7-SEGMENT LED)
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(SanctuaryPalette.GoldSubtleBg),
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MosqueClockColors.LedBlack)
+                                            .border(1.2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(6.dp))
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.WbSunny,
-                                            contentDescription = null,
-                                            tint = SanctuaryPalette.GoldBright,
-                                            modifier = Modifier.size(17.dp)
+                                        SevenSegmentDisplay(
+                                            text = formatTo12Hour(row.eqama),
+                                            activeColor = MosqueClockColors.GreenOn,
+                                            dimColor = MosqueClockColors.GreenOff,
+                                            digitHeight = 25.dp,
+                                            digitSpacing = 2.dp
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                } else if (isNext) {
+
+                                    // CENTER: Caramel-Tan Arabic & English Prayer Name
+                                    Column(
+                                        modifier = Modifier
+                                            .width(116.dp)
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = row.arabicName,
+                                                fontFamily = QuranArabicFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = if (row.isSunrise) 14.sp else 19.sp,
+                                                color = MosqueClockColors.InkBlack,
+                                                maxLines = 1,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                        Text(
+                                            text = row.englishName,
+                                            fontFamily = AppSansFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (row.isSunrise) 8.5.sp else 10.sp,
+                                            color = MosqueClockColors.InkBlack,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+
+                                    // RIGHT: AZAN (RED 7-SEGMENT LED)
                                     Box(
                                         modifier = Modifier
-                                            .width(4.dp)
-                                            .height(30.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(SanctuaryPalette.GoldBright)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                } else {
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                }
-
-                                Column {
-                                    Text(
-                                        text = row.displayName,
-                                        fontFamily = AppSansFontFamily,
-                                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.SemiBold,
-                                        fontSize = 15.sp,
-                                        color = if (isNext) SanctuaryPalette.GoldSoft else SanctuaryPalette.TextPrimary,
-                                        maxLines = 1
-                                    )
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
-                                            text = row.arabicName,
-                                            fontFamily = QuranArabicFontFamily,
-                                            fontSize = 14.sp,
-                                            color = if (isNext) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary,
-                                            maxLines = 1
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MosqueClockColors.LedBlack)
+                                            .border(1.2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(6.dp))
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        SevenSegmentDisplay(
+                                            text = formatTo12Hour(row.azan),
+                                            activeColor = MosqueClockColors.RedOn,
+                                            dimColor = MosqueClockColors.RedOff,
+                                            digitHeight = 25.dp,
+                                            digitSpacing = 2.dp
                                         )
                                     }
                                 }
                             }
-
-                            // Adhan Time
-                            Text(
-                                text = formatTo12Hour(row.azan),
-                                fontFamily = ClockMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = if (isNext) SanctuaryPalette.GoldBright else SanctuaryPalette.TextPrimary,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(0.95f)
-                            )
-
-                            // Iqamah Time
-                            Text(
-                                text = formatTo12Hour(row.eqama),
-                                fontFamily = ClockMonoFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                color = when {
-                                    row.isSunrise -> SanctuaryPalette.TextSecondary.copy(alpha = 0.6f)
-                                    isNext -> SanctuaryPalette.Success
-                                    else -> SanctuaryPalette.TextSecondary
-                                },
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.weight(0.95f)
-                            )
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = if (appLang == "am") "የአዛንና የኢቃማ ሰዓት ለማስተካከል የሰላቱን ረድፍ ይንኩ" else "Tap any prayer row to adjust Adhan or Iqamah",
-                fontFamily = AppSansFontFamily,
-                fontSize = 11.sp,
-                color = SanctuaryPalette.TextSecondary.copy(alpha = 0.85f),
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+                // 6. BOTTOM BAR: [Menu Button]  City Label  [TEMP Yellow LED]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MosqueClockColors.LedBlack)
+                            .border(1.5.dp, MosqueClockColors.GoldTrim, RoundedCornerShape(8.dp))
+                            .clickable { onMenuClick() }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("home_menu_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Menu",
+                            fontFamily = AppSansFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = MosqueClockColors.YellowOn
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigateToSettings() }
+                            .padding(horizontal = 6.dp)
+                    ) {
+                        Text(
+                            text = locationName.substringBefore(",").trim(),
+                            fontFamily = AppSansFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = MosqueClockColors.InkBlack,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val tzText = com.example.data.WorldLocations.formatUtcOffset(timezoneOffset)
+                        Text(
+                            text = tzText,
+                            fontFamily = ClockMonoFontFamily,
+                            fontSize = 10.sp,
+                            color = MosqueClockColors.MahoganyMid
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MosqueClockColors.LedBlack)
+                            .border(1.2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(end = 5.dp)
+                        ) {
+                            Text(
+                                text = "الحرارة",
+                                fontFamily = QuranArabicFontFamily,
+                                fontSize = 8.sp,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "TEMP",
+                                fontFamily = AppSansFontFamily,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                        SevenSegmentDisplay(
+                            text = tempVal.toString().padStart(2, '0'),
+                            activeColor = MosqueClockColors.YellowOn,
+                            dimColor = MosqueClockColors.YellowOff,
+                            digitHeight = 20.dp,
+                            digitSpacing = 2.dp
+                        )
+                        Text(
+                            text = "°C",
+                            fontFamily = AppSansFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = MosqueClockColors.YellowOn,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 
-    // DIALOG: Prayer Adhan Offset & Iqamah Wait Adjustment
+    // DIALOG: Adjust Prayer Adhan Offset & Iqamah Wait
     if (selectedPrayerToAdjust != null) {
         val prayerKey = selectedPrayerToAdjust!!
         val (pNameAm, pNameEn) = when (prayerKey) {
@@ -764,26 +785,25 @@ fun HomeScreen(
 
         AlertDialog(
             onDismissRequest = { selectedPrayerToAdjust = null },
-            containerColor = SanctuaryPalette.Surface,
-            titleContentColor = SanctuaryPalette.GoldBright,
+            containerColor = MosqueClockColors.CreamPanel,
             title = {
                 Text(
                     text = if (appLang == "am") "$pNameAm ማስተካከያ" else "$pNameEn Adjustment",
                     fontFamily = AppSansFontFamily,
                     fontWeight = FontWeight.Bold,
-                    color = SanctuaryPalette.GoldBright,
+                    color = MosqueClockColors.MahoganyDark,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SanctuaryAdjustControl(
+                    ClockAdjustRow(
                         label = if (appLang == "am") "የአዛን ሰዓት ማስተካከያ (ደቂቃ)" else "Adhan Offset (minutes)",
                         valueText = if (currentOffset >= 0) "+$currentOffset min" else "$currentOffset min",
                         onMinus = { viewModel.setPrayerOffset(prayerKey, currentOffset - 1) },
                         onPlus = { viewModel.setPrayerOffset(prayerKey, currentOffset + 1) }
                     )
-                    SanctuaryAdjustControl(
+                    ClockAdjustRow(
                         label = if (appLang == "am") "የኢቃማ መጠባበቂያ (ደቂቃ)" else "Iqamah Wait (minutes)",
                         valueText = "$currentEqamaWait min",
                         onMinus = { viewModel.setEqamaWait(prayerKey, (currentEqamaWait - 1).coerceAtLeast(0)) },
@@ -795,17 +815,12 @@ fun HomeScreen(
                 Button(
                     onClick = { selectedPrayerToAdjust = null },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = SanctuaryPalette.Gold,
-                        contentColor = SanctuaryPalette.TextOnGold
+                        containerColor = MosqueClockColors.MahoganyMid,
+                        contentColor = MosqueClockColors.YellowOn
                     ),
-                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text(
-                        text = if (appLang == "am") "ተከናውኗል" else "Done",
-                        fontFamily = AppSansFontFamily,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(if (appLang == "am") "ዝጋ" else "Done", fontFamily = AppSansFontFamily, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -815,26 +830,26 @@ fun HomeScreen(
     if (showClockAdjustmentDialog) {
         AlertDialog(
             onDismissRequest = { showClockAdjustmentDialog = false },
-            containerColor = SanctuaryPalette.Surface,
+            containerColor = MosqueClockColors.CreamPanel,
             title = {
                 Text(
                     text = if (appLang == "am") "የሰዓት ማስተካከያ" else "Clock Calibration",
                     fontFamily = AppSansFontFamily,
                     fontWeight = FontWeight.Bold,
-                    color = SanctuaryPalette.GoldBright,
+                    color = MosqueClockColors.MahoganyDark,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = if (appLang == "am") "በስልኩ ሰዓት እና በቦርዱ ሰዓት መካከል ልዩነት ካለ እዚህ ያስተካክሉ።" else "Adjust only if your local mosque clock differs from your phone time.",
+                        text = if (appLang == "am") "በስልኩ ሰዓት እና በቦርዱ ሰዓት መካከል ልዩነት ካለ እዚህ ያስተካክሉ።" else "Adjust if the clock differs from your phone time.",
                         fontFamily = AppSansFontFamily,
                         fontSize = 13.sp,
-                        color = SanctuaryPalette.TextSecondary,
+                        color = MosqueClockColors.InkBlack,
                         textAlign = TextAlign.Center
                     )
-                    SanctuaryAdjustControl(
+                    ClockAdjustRow(
                         label = if (clockOffsetMinutes == 0) {
                             if (appLang == "am") "ከስልኩ ጋር ተመሳስሏል" else "Synced with phone"
                         } else {
@@ -847,17 +862,13 @@ fun HomeScreen(
                     if (clockOffsetMinutes != 0) {
                         OutlinedButton(
                             onClick = { viewModel.setClockOffsetMinutes(0) },
-                            border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SanctuaryPalette.GoldBright),
+                            border = BorderStroke(1.dp, MosqueClockColors.MahoganyMid),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MosqueClockColors.MahoganyDark),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text(
-                                text = if (appLang == "am") "ወደ ስልኩ ሰዓት መልስ" else "Reset to Phone Time",
-                                fontFamily = AppSansFontFamily,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Text(if (appLang == "am") "ወደ ስልኩ ሰዓት መልስ" else "Sync with Phone", fontFamily = AppSansFontFamily)
                         }
                     }
                 }
@@ -866,17 +877,12 @@ fun HomeScreen(
                 Button(
                     onClick = { showClockAdjustmentDialog = false },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = SanctuaryPalette.Gold,
-                        contentColor = SanctuaryPalette.TextOnGold
+                        containerColor = MosqueClockColors.MahoganyMid,
+                        contentColor = MosqueClockColors.YellowOn
                     ),
-                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text(
-                        text = if (appLang == "am") "ዝጋ" else "Close",
-                        fontFamily = AppSansFontFamily,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(if (appLang == "am") "ዝጋ" else "Close", fontFamily = AppSansFontFamily, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -884,69 +890,68 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SanctuaryAdjustControl(
+private fun ClockAdjustRow(
     label: String,
     valueText: String,
     onMinus: () -> Unit,
     onPlus: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = SanctuaryPalette.DeepNight.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.65f))
+            .border(1.dp, MosqueClockColors.TanPillarBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .padding(10.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = label,
-                fontFamily = AppSansFontFamily,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SanctuaryPalette.GoldSoft
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Text(
+            text = label,
+            fontFamily = AppSansFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = MosqueClockColors.MahoganyDark
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                onClick = onMinus,
+                shape = CircleShape,
+                color = MosqueClockColors.MahoganyMid,
+                modifier = Modifier.size(48.dp)
             ) {
-                Surface(
-                    onClick = onMinus,
-                    shape = CircleShape,
-                    color = SanctuaryPalette.SurfaceElevated,
-                    border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("−", fontSize = 22.sp, color = SanctuaryPalette.GoldBright, fontWeight = FontWeight.Bold)
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Text("−", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold)
                 }
-                Text(
-                    text = valueText,
-                    fontFamily = ClockMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = SanctuaryPalette.TextPrimary
-                )
-                Surface(
-                    onClick = onPlus,
-                    shape = CircleShape,
-                    color = SanctuaryPalette.Gold,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("+", fontSize = 22.sp, color = SanctuaryPalette.TextOnGold, fontWeight = FontWeight.Bold)
-                    }
+            }
+            Text(
+                text = valueText,
+                fontFamily = ClockMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = MosqueClockColors.InkBlack
+            )
+            Surface(
+                onClick = onPlus,
+                shape = CircleShape,
+                color = MosqueClockColors.MahoganyMid,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("+", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
 
-private data class HomePrayerRow(
+private data class LedPrayerRow(
     val key: String?,
     val arabicName: String,
-    val displayName: String,
+    val englishName: String,
     val azan: String,
     val eqama: String,
     val isSunrise: Boolean
@@ -961,7 +966,7 @@ fun addMinutes(timeStr: String, minutesToAdd: Int): String {
         val finalH = totalMin / 60
         val finalM = totalMin % 60
         String.format(Locale.US, "%02d:%02d", finalH, finalM)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         timeStr
     }
 }

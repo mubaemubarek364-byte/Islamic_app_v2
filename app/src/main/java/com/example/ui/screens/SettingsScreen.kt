@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.example.alarm.AdhanAlarmReceiver
 import com.example.alarm.AdhanAlarmScheduler
 import com.example.data.PrayerTimesCalculator
+import com.example.data.WorldLanguages
+import com.example.data.WorldLocations
 import com.example.ui.IslamicViewModel
 import com.example.ui.theme.SanctuaryBackdrop
 import com.example.ui.theme.SanctuaryPalette
@@ -83,10 +85,13 @@ fun SettingsScreen(
     val selectedMuazzinIndex by viewModel.selectedMuazzinIndex.collectAsState()
     val selectedIqamahSoundIndex by viewModel.selectedIqamahSoundIndex.collectAsState()
     val isIqamahPlaying by viewModel.isIqamahPlaying.collectAsState()
+    val quranTransLang by viewModel.quranTranslationLang.collectAsState()
+    val onlineAutoTranslate by viewModel.onlineAutoTranslateEnabled.collectAsState()
 
     var showPresetDialog by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
     var showMethodDialog by remember { mutableStateOf(false) }
+    var showWorldLangDialog by remember { mutableStateOf(false) }
 
     // Clean accordion states (only expand what the user taps)
     var expandedSection by remember { mutableStateOf<String?>(null) }
@@ -173,7 +178,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "${currentMethod.name}  •  UTC ${if (timezoneOffset >= 0) "+" else ""}${String.format("%.1f", timezoneOffset)}",
+                                    text = "${currentMethod.name}  •  ${WorldLocations.formatUtcOffset(timezoneOffset)}",
                                     color = Color.White.copy(alpha = 0.8f),
                                     fontSize = 12.sp
                                 )
@@ -251,10 +256,11 @@ fun SettingsScreen(
                     )
                     SettingsGroupCard {
                         // Language row
+                        val activeWorldLang = WorldLanguages.findByCode(quranTransLang)
                         SettingsRowItem(
                             icon = Icons.Default.Language,
                             title = IslamicTranslations.get("language", appLang),
-                            subtitle = langDisplay,
+                            subtitle = "$langDisplay • Quran: ${activeWorldLang.nameNative}",
                             trailingIcon = if (expandedSection == "lang") Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             onClick = {
                                 expandedSection = if (expandedSection == "lang") null else "lang"
@@ -269,23 +275,72 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(SettingsPalette.SubtleTint)
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 CleanRadioRow(
-                                    title = "አማርኛ (Amharic)",
+                                    title = "አማርኛ (Amharic — Offline)",
                                     selected = appLang == "am",
-                                    onClick = { viewModel.setLanguage("am") }
+                                    onClick = { viewModel.setQuranTranslationLang("am") }
                                 )
                                 CleanRadioRow(
-                                    title = "العربية (Arabic)",
+                                    title = "العربية (Arabic — Offline)",
                                     selected = appLang == "ar",
-                                    onClick = { viewModel.setLanguage("ar") }
+                                    onClick = { viewModel.setQuranTranslationLang("ar") }
                                 )
                                 CleanRadioRow(
-                                    title = "English",
+                                    title = "English (Offline)",
                                     selected = appLang == "en",
-                                    onClick = { viewModel.setLanguage("en") }
+                                    onClick = { viewModel.setQuranTranslationLang("en") }
                                 )
+                                HorizontalDivider(color = SettingsPalette.Hairline, modifier = Modifier.padding(vertical = 6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (appLang == "am") "ኦንላይን አውቶ ትርጉም" else "Online Auto-Translate",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = SettingsPalette.TextPrimary
+                                        )
+                                        Text(
+                                            text = if (appLang == "am") "በኦንላይን ከተተረጎመ በኋላ ኦፍላይን ይቀመጣል" else "Cached locally for offline reading",
+                                            fontSize = 11.sp,
+                                            color = SettingsPalette.TextSecondary
+                                        )
+                                    }
+                                    Switch(
+                                        checked = onlineAutoTranslate,
+                                        onCheckedChange = { viewModel.setOnlineAutoTranslateEnabled(it) },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = SanctuaryPalette.TextOnGold,
+                                            checkedTrackColor = SanctuaryPalette.Gold
+                                        )
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Button(
+                                    onClick = { showWorldLangDialog = true },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = SanctuaryPalette.Gold,
+                                        contentColor = SanctuaryPalette.TextOnGold
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (appLang == "am") "ሁሉም የዓለም ቋንቋዎች (65+)" else "All World Languages (65+)",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                }
                             }
                         }
 
@@ -385,15 +440,15 @@ fun SettingsScreen(
                                     color = SettingsPalette.TextPrimary
                                 )
                                 Text(
-                                    text = "UTC ${if (timezoneOffset >= 0) "+" else ""}${String.format("%.1f", timezoneOffset)} h",
+                                    text = WorldLocations.formatUtcOffset(timezoneOffset),
                                     fontSize = 12.sp,
                                     color = SettingsPalette.TextSecondary
                                 )
                             }
                             CompactStepper(
-                                valueText = "${if (timezoneOffset >= 0) "+" else ""}${String.format("%.0f", timezoneOffset)}",
-                                onDecrement = { viewModel.setTimezoneOffset(timezoneOffset - 1.0) },
-                                onIncrement = { viewModel.setTimezoneOffset(timezoneOffset + 1.0) }
+                                valueText = "${if (timezoneOffset >= 0) "+" else ""}${if (timezoneOffset % 1.0 == 0.0) String.format("%.0f", timezoneOffset) else String.format("%.1f", timezoneOffset)}",
+                                onDecrement = { viewModel.setTimezoneOffset((timezoneOffset - 0.5).coerceAtLeast(-12.0)) },
+                                onIncrement = { viewModel.setTimezoneOffset((timezoneOffset + 0.5).coerceAtMost(14.0)) }
                             )
                         }
                     }
@@ -920,53 +975,16 @@ fun SettingsScreen(
         }
     }
 
-    // DIALOG: CHOOSE CITY PRESET
+    // DIALOG: WORLDWIDE CITIES & COUNTRIES PICKER (Auto Timezone + Auto Method)
     if (showPresetDialog) {
-        AlertDialog(
-            onDismissRequest = { showPresetDialog = false },
-            containerColor = SanctuaryPalette.Surface,
-            title = {
-                Text(
-                    text = IslamicTranslations.get("select_city", appLang),
-                    fontWeight = FontWeight.Bold,
-                    color = SettingsPalette.TextPrimary
-                )
+        WorldLocationPickerDialog(
+            appLang = appLang,
+            currentLocationName = locationName,
+            onSelect = { loc ->
+                viewModel.selectWorldLocation(loc)
+                showPresetDialog = false
             },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                    items(viewModel.locationPresets) { p ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.setLocation(p.name, p.lat, p.lng)
-                                    showPresetDialog = false
-                                }
-                                .padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(p.name, fontWeight = FontWeight.Medium, color = SettingsPalette.TextPrimary)
-                            Text(
-                                "${String.format("%.2f", p.lat)}, ${String.format("%.2f", p.lng)}",
-                                color = SettingsPalette.TextSecondary,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                        HorizontalDivider(color = SettingsPalette.Hairline)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPresetDialog = false }) {
-                    Text(
-                        text = if (appLang == "am") "ዝጋ" else "Close",
-                        color = SettingsPalette.Primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            onDismiss = { showPresetDialog = false }
         )
     }
 
@@ -1098,6 +1116,19 @@ fun SettingsScreen(
                     )
                 }
             }
+        )
+    }
+
+    if (showWorldLangDialog) {
+        WorldLanguagePickerDialog(
+            selectedCode = quranTransLang,
+            onlineEnabled = onlineAutoTranslate,
+            onToggleOnline = { viewModel.setOnlineAutoTranslateEnabled(it) },
+            onSelect = { lang ->
+                viewModel.setQuranTranslationLang(lang.code)
+                showWorldLangDialog = false
+            },
+            onDismiss = { showWorldLangDialog = false }
         )
     }
 }

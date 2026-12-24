@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_islamic_app_icon_1798037376502"
+        android:width="72dp"
+        android:height="72dp"
+        android:drawable="@drawable/ic_launcher_3d_mosque_1798102238304"
         android:gravity="center" />
 </layer-list>

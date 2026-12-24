@@ -35,7 +35,11 @@ object AdhanAlarmScheduler {
                 PrayerTimesCalculator.CalculationMethod.MWL
             }
 
-            val calendar = Calendar.getInstance()
+            val selectedTz = java.util.SimpleTimeZone(
+                Math.round(tz * 3600000.0).toInt(),
+                com.example.data.WorldLocations.formatUtcOffset(tz)
+            )
+            val calendar = Calendar.getInstance(selectedTz)
             val clockOffsetMinutes = prefs.getInt("clock_offset_minutes", 0)
             if (clockOffsetMinutes != 0) {
                 calendar.add(Calendar.MINUTE, clockOffsetMinutes)
@@ -66,8 +70,12 @@ object AdhanAlarmScheduler {
                 val hour = parts[0].toIntOrNull() ?: return@forEachIndexed
                 val minute = parts[1].toIntOrNull() ?: return@forEachIndexed
 
-                // 1. Schedule exact Adhan alarm (subtract clockOffset so it fires in real device time)
-                val adhanCal = Calendar.getInstance().apply {
+                // 1. Schedule exact Adhan alarm in the selected city's timezone
+                val adhanCal = Calendar.getInstance(selectedTz).apply {
+                    timeInMillis = nowMs
+                    if (clockOffsetMinutes != 0) {
+                        add(Calendar.MINUTE, clockOffsetMinutes)
+                    }
                     set(Calendar.HOUR_OF_DAY, hour)
                     set(Calendar.MINUTE, minute)
                     set(Calendar.SECOND, 0)
