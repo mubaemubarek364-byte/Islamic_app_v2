@@ -25,7 +25,17 @@ data class Reciter(
     }
 
     companion object {
+        const val BUNDLED_RECITER_ID = "maher"
+
         val defaultReciters = listOf(
+            Reciter(
+                id = "maher",
+                name = "Maher Al-Muaiqly",
+                arabicName = "ماهر المعيقلي",
+                baseUrl = "https://cdn.mp3quran.net/audio/maher-muaiqly/r1/",
+                fallbackBaseUrl = "https://download.quranicaudio.com/quran/maher_almu3aiqly/year1440/",
+                paddingType = AudioPaddingType.THREE_DIGITS
+            ),
             Reciter(
                 id = "yasser",
                 name = "Yasser Al-Dosari",
@@ -40,14 +50,6 @@ data class Reciter(
                 arabicName = "عبد الرحمن السديس",
                 baseUrl = "https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/",
                 fallbackBaseUrl = "https://download.quranicaudio.com/quran/abdurrahmaan_as-sudays/",
-                paddingType = AudioPaddingType.THREE_DIGITS
-            ),
-            Reciter(
-                id = "maher",
-                name = "Maher Al-Muaiqly",
-                arabicName = "ماهر المعيقلي",
-                baseUrl = "https://cdn.mp3quran.net/audio/maher-muaiqly/r1/",
-                fallbackBaseUrl = "https://download.quranicaudio.com/quran/maher_almu3aiqly/year1440/",
                 paddingType = AudioPaddingType.THREE_DIGITS
             ),
             Reciter(

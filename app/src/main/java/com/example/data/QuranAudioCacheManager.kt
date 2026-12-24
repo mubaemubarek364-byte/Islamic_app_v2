@@ -43,10 +43,25 @@ object QuranAudioCacheManager {
     private val _storageBytesByReciter = MutableStateFlow<Map<String, Long>>(emptyMap())
     val storageBytesByReciter: StateFlow<Map<String, Long>> = _storageBytesByReciter.asStateFlow()
 
+    private val _bundledSurahs = MutableStateFlow<Set<Int>>(emptySet())
+    val bundledSurahs: StateFlow<Set<Int>> = _bundledSurahs.asStateFlow()
+
     @Volatile
     private var initialized = false
 
     fun keyFor(reciterId: String, surahNumber: Int): String = "$reciterId:$surahNumber"
+
+    private const val BUNDLED_ASSETS_DIR = "offline_audio"
+
+    fun getBundledAssetPath(surahNumber: Int): String? {
+        return if (_bundledSurahs.value.contains(surahNumber)) {
+            "$BUNDLED_ASSETS_DIR/${String.format("%03d", surahNumber)}.mp3"
+        } else {
+            null
+        }
+    }
+
+    fun isBundled(surahNumber: Int): Boolean = _bundledSurahs.value.contains(surahNumber)
 
     private fun rootDir(context: Context): File = File(context.filesDir, ROOT_DIR_NAME)
 
@@ -79,6 +94,20 @@ object QuranAudioCacheManager {
     }
 
     private fun scanDisk(context: Context) {
+        // 1. Index MP3s bundled right inside the APK (always available offline!)
+        try {
+            val bundled = context.assets.list(BUNDLED_ASSETS_DIR)
+                ?.mapNotNull { fileName ->
+                    if (fileName.endsWith(".mp3")) fileName.removeSuffix(".mp3").toIntOrNull() else null
+                }
+                ?.filter { it in 1..114 }
+                ?.toSet()
+                ?: emptySet()
+            _bundledSurahs.value = bundled
+        } catch (_: Exception) {
+        }
+
+        // 2. Index user-downloaded MP3s stored in filesDir/quran_audio/
         val root = rootDir(context)
         if (!root.exists()) {
             _downloadedKeys.value = emptySet()

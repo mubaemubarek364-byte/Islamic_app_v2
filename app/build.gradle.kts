@@ -56,6 +56,9 @@ android {
     compose = true
     buildConfig = true
   }
+  androidResources {
+    noCompress += "mp3"
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 

@@ -182,9 +182,11 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     val downloadedAudioKeys: StateFlow<Set<String>> = QuranAudioCacheManager.downloadedKeys
     val audioDownloadProgress: StateFlow<Map<String, Int>> = QuranAudioCacheManager.downloadProgress
     val audioStorageByReciter: StateFlow<Map<String, Long>> = QuranAudioCacheManager.storageBytesByReciter
+    val bundledSurahs: StateFlow<Set<Int>> = QuranAudioCacheManager.bundledSurahs
 
     private var quranProgressJob: Job? = null
     private var activeAudioStream: java.io.FileInputStream? = null
+    private var activeAssetFd: android.content.res.AssetFileDescriptor? = null
 
     // Mushaf last read page (1 to 604)
     private val _mushafPage = MutableStateFlow(1)
@@ -951,12 +953,70 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun playBundledAsset(
+        app: Application,
+        surahNumber: Int,
+        assetPath: String,
+        displayReciter: Reciter
+    ): Boolean {
+        return try {
+            stopQuranSurah()
+            _isQuranLoading.value = true
+            _currentReciter.value = displayReciter
+            _currentPlayingSurah.value = surahNumber
+            _isCurrentAudioOffline.value = true
+            _quranPositionMs.value = 0
+            _quranDurationMs.value = 0
+
+            val audioAttrs = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+
+            val afd = app.assets.openFd(assetPath)
+            activeAssetFd = afd
+            quranAudioPlayer = MediaPlayer().apply {
+                setAudioAttributes(audioAttrs)
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                setOnPreparedListener { mp ->
+                    _quranDurationMs.value = mp.duration.coerceAtLeast(0)
+                    mp.start()
+                    _isQuranLoading.value = false
+                    _isQuranAudioPlaying.value = true
+                    startQuranProgressUpdater()
+                }
+                setOnCompletionListener {
+                    stopQuranSurah()
+                    _currentPlayingSurah.value = null
+                }
+                setOnErrorListener { _, _, _ ->
+                    stopQuranSurah()
+                    _currentPlayingSurah.value = null
+                    _audioErrorMessage.value = offlineErrorText()
+                    true
+                }
+                prepareAsync()
+            }
+            true
+        } catch (_: Exception) {
+            stopQuranSurah()
+            false
+        }
+    }
+
     fun playQuranSurah(reciter: Reciter, surahNumber: Int, useFallback: Boolean = false) {
         stopAdhan()
         _audioErrorMessage.value = null
 
         val app = getApplication<Application>()
         val localFile = QuranAudioCacheManager.getLocalFileIfValid(app, reciter.id, surahNumber)
+        val bundledPath = QuranAudioCacheManager.getBundledAssetPath(surahNumber)
+
+        // 1. If the user selected the built-in offline reciter (Maher) and this Surah is bundled,
+        // play it straight out of the APK immediately with zero download & zero internet!
+        if (localFile == null && reciter.id == Reciter.BUNDLED_RECITER_ID && bundledPath != null) {
+            if (playBundledAsset(app, surahNumber, bundledPath, reciter)) return
+        }
 
         try {
             stopQuranSurah()
@@ -972,7 +1032,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                 .build()
 
             if (localFile != null) {
-                // 100% OFFLINE LOCAL FILE PLAYBACK
+                // 2. 100% OFFLINE USER-DOWNLOADED FILE
                 _isCurrentAudioOffline.value = true
                 val fis = java.io.FileInputStream(localFile)
                 activeAudioStream = fis
@@ -1003,7 +1063,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                     prepareAsync()
                 }
             } else {
-                // ONLINE STREAMING (with fallback CDN + auto-cache for <=15MB Surahs)
+                // 3. ONLINE STREAMING (with fallback CDN, auto-cache <=15MB, and offline bundled fallback)
                 _isCurrentAudioOffline.value = false
                 val audioUrl = if (useFallback) reciter.getFallbackUrl(surahNumber) else reciter.getAudioUrl(surahNumber)
                 quranAudioPlayer = MediaPlayer().apply {
@@ -1015,7 +1075,6 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                         _isQuranLoading.value = false
                         _isQuranAudioPlaying.value = true
                         startQuranProgressUpdater()
-                        // Silently save Surahs <= 15 MB so they work offline next time!
                         QuranAudioCacheManager.downloadSurah(
                             context = app,
                             reciter = reciter,
@@ -1030,6 +1089,8 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                     setOnErrorListener { _, _, _ ->
                         if (!useFallback) {
                             playQuranSurah(reciter, surahNumber, useFallback = true)
+                        } else if (bundledPath != null) {
+                            playBundledAsset(app, surahNumber, bundledPath, reciter)
                         } else {
                             stopQuranSurah()
                             _currentPlayingSurah.value = null
@@ -1043,6 +1104,8 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {
             if (localFile == null && !useFallback) {
                 playQuranSurah(reciter, surahNumber, useFallback = true)
+            } else if (bundledPath != null) {
+                playBundledAsset(app, surahNumber, bundledPath, reciter)
             } else {
                 stopQuranSurah()
                 _currentPlayingSurah.value = null
@@ -1164,6 +1227,12 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {
         } finally {
             activeAudioStream = null
+        }
+        try {
+            activeAssetFd?.close()
+        } catch (_: Exception) {
+        } finally {
+            activeAssetFd = null
         }
         _isQuranAudioPlaying.value = false
         _isQuranLoading.value = false

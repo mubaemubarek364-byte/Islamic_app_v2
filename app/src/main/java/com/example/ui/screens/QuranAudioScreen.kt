@@ -57,6 +57,7 @@ fun QuranAudioScreen(
     val isCurrentOffline by viewModel.isCurrentAudioOffline.collectAsState()
     val audioError by viewModel.audioErrorMessage.collectAsState()
     val downloadedKeys by viewModel.downloadedAudioKeys.collectAsState()
+    val bundledSurahs by viewModel.bundledSurahs.collectAsState()
     val downloadProgress by viewModel.audioDownloadProgress.collectAsState()
     val storageByReciter by viewModel.audioStorageByReciter.collectAsState()
     val positionMs by viewModel.quranPositionMs.collectAsState()
@@ -69,10 +70,18 @@ fun QuranAudioScreen(
 
     val surahsList = remember { SurahMetadataList.surahs }
 
-    val reciterOfflineCount by remember(downloadedKeys, currentReciter) {
+    val reciterOfflineCount by remember(downloadedKeys, bundledSurahs, currentReciter) {
         derivedStateOf {
             val prefix = "${currentReciter.id}:"
-            downloadedKeys.count { it.startsWith(prefix) }
+            val downloadedNums = downloadedKeys
+                .filter { it.startsWith(prefix) }
+                .mapNotNull { it.removePrefix(prefix).toIntOrNull() }
+                .toSet()
+            if (currentReciter.id == Reciter.BUNDLED_RECITER_ID) {
+                (downloadedNums + bundledSurahs).size
+            } else {
+                downloadedNums.size
+            }
         }
     }
     val reciterActiveDownloads by remember(downloadProgress, currentReciter) {
@@ -83,12 +92,13 @@ fun QuranAudioScreen(
     }
     val reciterStorageBytes = storageByReciter[currentReciter.id] ?: 0L
 
-    val filteredSurahs by remember(searchQuery, showOfflineOnly, downloadedKeys, currentReciter) {
+    val filteredSurahs by remember(searchQuery, showOfflineOnly, downloadedKeys, bundledSurahs, currentReciter) {
         derivedStateOf {
             val q = searchQuery.trim()
             surahsList.filter { s ->
-                val matchesOffline = !showOfflineOnly ||
-                    downloadedKeys.contains(QuranAudioCacheManager.keyFor(currentReciter.id, s.number))
+                val isBundledForReciter = currentReciter.id == Reciter.BUNDLED_RECITER_ID && bundledSurahs.contains(s.number)
+                val isSavedOffline = downloadedKeys.contains(QuranAudioCacheManager.keyFor(currentReciter.id, s.number))
+                val matchesOffline = !showOfflineOnly || isBundledForReciter || isSavedOffline
                 val matchesSearch = q.isEmpty() ||
                     s.nameEnglish.contains(q, ignoreCase = true) ||
                     s.nameAmharic.contains(q, ignoreCase = true) ||
@@ -239,7 +249,13 @@ fun QuranAudioScreen(
                 ) {
                     items(Reciter.defaultReciters) { reciter ->
                         val isSelected = currentReciter.id == reciter.id
-                        val countForReciter = downloadedKeys.count { it.startsWith("${reciter.id}:") }
+                        val countForReciter = if (reciter.id == Reciter.BUNDLED_RECITER_ID) {
+                            val dl = downloadedKeys.filter { it.startsWith("${reciter.id}:") }
+                                .mapNotNull { it.removePrefix("${reciter.id}:").toIntOrNull() }.toSet()
+                            (dl + bundledSurahs).size
+                        } else {
+                            downloadedKeys.count { it.startsWith("${reciter.id}:") }
+                        }
                         Surface(
                             modifier = Modifier
                                 .widthIn(min = 140.dp, max = 168.dp)
@@ -361,7 +377,7 @@ fun QuranAudioScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (reciterOfflineCount > 0) {
+                            if (reciterStorageBytes > 0L) {
                                 TextButton(
                                     onClick = { showClearAllConfirm = true },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -512,7 +528,9 @@ fun QuranAudioScreen(
                         items(filteredSurahs, key = { it.number }) { surah ->
                             val isThisPlaying = currentPlayingSurah == surah.number
                             val key = QuranAudioCacheManager.keyFor(currentReciter.id, surah.number)
-                            val isOfflineReady = downloadedKeys.contains(key)
+                            val isBundledReady = currentReciter.id == Reciter.BUNDLED_RECITER_ID && bundledSurahs.contains(surah.number)
+                            val isDownloadedReady = downloadedKeys.contains(key)
+                            val isOfflineReady = isBundledReady || isDownloadedReady
                             val progress = downloadProgress[key]
 
                             Surface(
@@ -601,7 +619,12 @@ fun QuranAudioScreen(
                                                     color = Color(0xFF145A32)
                                                 ) {
                                                     Text(
-                                                        text = if (appLang == "am") "ኦፍላይን" else "Offline",
+                                                        text = when {
+                                                            isBundledReady && appLang == "am" -> "ዝግጁ ኦፍላይን"
+                                                            isBundledReady -> "Built-in"
+                                                            appLang == "am" -> "ኦፍላይን"
+                                                            else -> "Offline"
+                                                        },
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color(0xFF9BE7B8),
@@ -612,47 +635,63 @@ fun QuranAudioScreen(
                                         }
                                     }
 
-                                    // Offline Download / Progress / Delete button
-                                    IconButton(
-                                        onClick = {
-                                            when {
-                                                progress != null -> viewModel.cancelQuranDownload(currentReciter.id, surah.number)
-                                                isOfflineReady -> pendingDeleteSurah = surah
-                                                else -> viewModel.downloadQuranSurah(currentReciter, surah.number)
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("download_audio_${surah.number}")
-                                    ) {
-                                        when {
-                                            progress != null -> {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    CircularProgressIndicator(
-                                                        progress = { if (progress > 0) progress / 100f else 0.1f },
-                                                        modifier = Modifier.size(26.dp),
-                                                        color = SanctuaryPalette.GoldBright,
-                                                        trackColor = SanctuaryPalette.GoldBorder,
-                                                        strokeWidth = 2.5.dp
-                                                    )
-                                                    Text(
-                                                        text = "$progress",
-                                                        fontSize = 8.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = SanctuaryPalette.GoldBright
-                                                    )
-                                                }
-                                            }
-                                            isOfflineReady -> Icon(
-                                                imageVector = Icons.Default.OfflinePin,
-                                                contentDescription = "Downloaded offline (tap to delete)",
+                                    // Offline Download / Progress / Built-in / Delete button
+                                    if (isBundledReady && !isDownloadedReady) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("bundled_audio_${surah.number}"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Verified,
+                                                contentDescription = "Built-in offline audio",
                                                 tint = Color(0xFF7CE8A6),
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(22.dp)
                                             )
-                                            else -> Icon(
-                                                imageVector = Icons.Default.DownloadForOffline,
-                                                contentDescription = "Download for offline",
-                                                tint = SanctuaryPalette.Gold.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(24.dp)
-                                            )
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = {
+                                                when {
+                                                    progress != null -> viewModel.cancelQuranDownload(currentReciter.id, surah.number)
+                                                    isDownloadedReady -> pendingDeleteSurah = surah
+                                                    else -> viewModel.downloadQuranSurah(currentReciter, surah.number)
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("download_audio_${surah.number}")
+                                        ) {
+                                            when {
+                                                progress != null -> {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        CircularProgressIndicator(
+                                                            progress = { if (progress > 0) progress / 100f else 0.1f },
+                                                            modifier = Modifier.size(26.dp),
+                                                            color = SanctuaryPalette.GoldBright,
+                                                            trackColor = SanctuaryPalette.GoldBorder,
+                                                            strokeWidth = 2.5.dp
+                                                        )
+                                                        Text(
+                                                            text = "$progress",
+                                                            fontSize = 8.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = SanctuaryPalette.GoldBright
+                                                        )
+                                                    }
+                                                }
+                                                isDownloadedReady -> Icon(
+                                                    imageVector = Icons.Default.OfflinePin,
+                                                    contentDescription = "Downloaded offline (tap to delete)",
+                                                    tint = Color(0xFF7CE8A6),
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                                else -> Icon(
+                                                    imageVector = Icons.Default.DownloadForOffline,
+                                                    contentDescription = "Download for offline",
+                                                    tint = SanctuaryPalette.Gold.copy(alpha = 0.85f),
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
                                         }
                                     }
 
