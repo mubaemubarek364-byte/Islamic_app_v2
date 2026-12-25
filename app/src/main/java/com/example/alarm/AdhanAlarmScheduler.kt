@@ -11,7 +11,7 @@ import java.util.Calendar
 
 object AdhanAlarmScheduler {
 
-    private val prayerNames = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+    val prayerNames = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Jumuah")
 
     const val EXTRA_PRAYER_NAME = "extra_prayer_name"
     const val EXTRA_IS_IQAMAH = "extra_is_iqamah"
@@ -53,24 +53,69 @@ object AdhanAlarmScheduler {
                 method = method
             )
 
+            val jumuahEnabled = prefs.getBoolean("adhan_enabled_Jumuah", true)
+
+            data class ScheduleEntry(
+                val name: String,
+                val timeStr: String,
+                val waitMinutes: Int,
+                val isJumuahOnlyFriday: Boolean = false
+            )
+
             val entries = listOf(
-                Triple("Fajr", applyOffset(rawTimes.fajr, prefs.getInt("offset_Fajr", 0)), prefs.getInt("eqama_wait_Fajr", 24)),
-                Triple("Dhuhr", applyOffset(rawTimes.dhuhr, prefs.getInt("offset_Dhuhr", 0)), prefs.getInt("eqama_wait_Dhuhr", 15)),
-                Triple("Asr", applyOffset(rawTimes.asr, prefs.getInt("offset_Asr", 0)), prefs.getInt("eqama_wait_Asr", 15)),
-                Triple("Maghrib", applyOffset(rawTimes.maghrib, prefs.getInt("offset_Maghrib", 0)), prefs.getInt("eqama_wait_Maghrib", 12)),
-                Triple("Isha", applyOffset(rawTimes.isha, prefs.getInt("offset_Isha", 0)), prefs.getInt("eqama_wait_Isha", 20))
+                ScheduleEntry(
+                    name = "Fajr",
+                    timeStr = prefs.getString("custom_time_Fajr", "")?.takeIf { it.isNotBlank() }
+                        ?: applyOffset(rawTimes.fajr, prefs.getInt("offset_Fajr", 0)),
+                    waitMinutes = prefs.getInt("eqama_wait_Fajr", 24)
+                ),
+                ScheduleEntry(
+                    name = "Dhuhr",
+                    timeStr = prefs.getString("custom_time_Dhuhr", "")?.takeIf { it.isNotBlank() }
+                        ?: applyOffset(rawTimes.dhuhr, prefs.getInt("offset_Dhuhr", 0)),
+                    waitMinutes = prefs.getInt("eqama_wait_Dhuhr", 15)
+                ),
+                ScheduleEntry(
+                    name = "Asr",
+                    timeStr = prefs.getString("custom_time_Asr", "")?.takeIf { it.isNotBlank() }
+                        ?: applyOffset(rawTimes.asr, prefs.getInt("offset_Asr", 0)),
+                    waitMinutes = prefs.getInt("eqama_wait_Asr", 15)
+                ),
+                ScheduleEntry(
+                    name = "Maghrib",
+                    timeStr = prefs.getString("custom_time_Maghrib", "")?.takeIf { it.isNotBlank() }
+                        ?: applyOffset(rawTimes.maghrib, prefs.getInt("offset_Maghrib", 0)),
+                    waitMinutes = prefs.getInt("eqama_wait_Maghrib", 12)
+                ),
+                ScheduleEntry(
+                    name = "Isha",
+                    timeStr = prefs.getString("custom_time_Isha", "")?.takeIf { it.isNotBlank() }
+                        ?: applyOffset(rawTimes.isha, prefs.getInt("offset_Isha", 0)),
+                    waitMinutes = prefs.getInt("eqama_wait_Isha", 20)
+                ),
+                ScheduleEntry(
+                    name = "Jumuah",
+                    timeStr = prefs.getString("custom_time_Jumuah", "")?.takeIf { it.isNotBlank() }
+                        ?: applyOffset(rawTimes.dhuhr, prefs.getInt("offset_Jumuah", 0)),
+                    waitMinutes = prefs.getInt("eqama_wait_Jumuah", 25),
+                    isJumuahOnlyFriday = true
+                )
             )
 
             val nowMs = System.currentTimeMillis()
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-            entries.forEachIndexed { index, (name, timeStr, waitMinutes) ->
-                val parts = timeStr.split(":")
+            entries.forEachIndexed { index, entry ->
+                // Respect individual prayer Adhan ON/OFF toggle
+                val isPrayerEnabled = prefs.getBoolean("adhan_enabled_${entry.name}", true)
+                if (!isPrayerEnabled) return@forEachIndexed
+
+                val parts = entry.timeStr.split(":")
                 if (parts.size != 2) return@forEachIndexed
                 val hour = parts[0].toIntOrNull() ?: return@forEachIndexed
                 val minute = parts[1].toIntOrNull() ?: return@forEachIndexed
 
-                // 1. Schedule exact Adhan alarm in the selected city's timezone
+                // Compute next Adhan trigger time in selected city's timezone
                 val adhanCal = Calendar.getInstance(selectedTz).apply {
                     timeInMillis = nowMs
                     if (clockOffsetMinutes != 0) {
@@ -88,34 +133,49 @@ object AdhanAlarmScheduler {
                     adhanCal.add(Calendar.DAY_OF_YEAR, 1)
                 }
 
+                // Jumu'ah rings strictly on Fridays
+                if (entry.isJumuahOnlyFriday) {
+                    var safety = 0
+                    while (adhanCal.get(Calendar.DAY_OF_WEEK) != Calendar.FRIDAY && safety < 8) {
+                        adhanCal.add(Calendar.DAY_OF_YEAR, 1)
+                        safety++
+                    }
+                } else if (entry.name == "Dhuhr" && jumuahEnabled) {
+                    // On Friday, Jumu'ah replaces Dhuhr when Jumu'ah tracking is enabled
+                    var safety = 0
+                    while (adhanCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY && safety < 3) {
+                        adhanCal.add(Calendar.DAY_OF_YEAR, 1)
+                        safety++
+                    }
+                }
+
                 scheduleSingleAlarm(
                     context = context,
                     alarmManager = alarmManager,
                     requestCode = 1000 + index,
                     triggerAtMillis = adhanCal.timeInMillis,
-                    prayerName = name,
+                    prayerName = entry.name,
                     isIqamah = false,
                     useAlarmClock = true
                 )
 
-                // 2. Schedule exact Iqamah alarm
-                if (waitMinutes >= 0) {
+                // Schedule exact Iqamah alarm tied to this prayer's Adhan time
+                if (entry.waitMinutes >= 0) {
                     val iqamahCal = Calendar.getInstance().apply {
                         timeInMillis = adhanCal.timeInMillis
-                        add(Calendar.MINUTE, waitMinutes)
+                        add(Calendar.MINUTE, entry.waitMinutes)
                     }
-                    if (iqamahCal.timeInMillis <= nowMs + 1000L) {
-                        iqamahCal.add(Calendar.DAY_OF_YEAR, 1)
+                    if (iqamahCal.timeInMillis > nowMs + 1000L) {
+                        scheduleSingleAlarm(
+                            context = context,
+                            alarmManager = alarmManager,
+                            requestCode = 2000 + index,
+                            triggerAtMillis = iqamahCal.timeInMillis,
+                            prayerName = entry.name,
+                            isIqamah = true,
+                            useAlarmClock = false
+                        )
                     }
-                    scheduleSingleAlarm(
-                        context = context,
-                        alarmManager = alarmManager,
-                        requestCode = 2000 + index,
-                        triggerAtMillis = iqamahCal.timeInMillis,
-                        prayerName = name,
-                        isIqamah = true,
-                        useAlarmClock = false
-                    )
                 }
             }
         } catch (t: Throwable) {

@@ -51,8 +51,17 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <service
+            android:name=".alarm.DhikrVoiceService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <receiver
             android:name=".alarm.AdhanAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".alarm.DhikrAlarmReceiver"
             android:exported="false" />
 
         <receiver

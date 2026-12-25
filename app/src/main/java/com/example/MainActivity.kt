@@ -58,11 +58,40 @@ class MainActivity : ComponentActivity() {
                 val viewModel: IslamicViewModel = viewModel()
                 val appLang by viewModel.appLanguage.collectAsState()
 
-                var currentScreen by remember { mutableStateOf("home") }
+                val backStack = remember { mutableStateListOf(NavEntry("home")) }
+                val currentScreen = backStack.last().screen
                 var showMenuSheet by remember { mutableStateOf(false) }
                 val context = LocalContext.current
                 val coroutineScope = rememberCoroutineScope()
                 var isSharingApk by remember { mutableStateOf(false) }
+
+                fun navigateTo(screenId: String, fromMenu: Boolean = false) {
+                    showMenuSheet = false
+                    if (screenId == "home") {
+                        backStack.clear()
+                        backStack.add(NavEntry("home"))
+                        return
+                    }
+                    if (backStack.lastOrNull()?.screen == screenId) {
+                        return
+                    }
+                    // Keep a clean history without endless A -> B -> A -> B loops
+                    backStack.removeAll { it.screen == screenId }
+                    backStack.add(NavEntry(screen = screenId, reopenMenuOnBack = fromMenu))
+                }
+
+                fun navigateBack() {
+                    if (showMenuSheet) {
+                        showMenuSheet = false
+                        return
+                    }
+                    if (backStack.size > 1) {
+                        val popped = backStack.removeAt(backStack.lastIndex)
+                        if (popped.reopenMenuOnBack) {
+                            showMenuSheet = true
+                        }
+                    }
+                }
 
                 // Request POST_NOTIFICATIONS runtime permission on Android 13+
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -83,13 +112,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Proper Android Back button handling (never exit app from sub-screens or open menu)
-                BackHandler(enabled = showMenuSheet || currentScreen != "home") {
-                    if (showMenuSheet) {
-                        showMenuSheet = false
-                    } else if (currentScreen != "home") {
-                        currentScreen = "home"
-                    }
+                // Root fallback Back handler: pops step-by-step to the previously opened screen
+                BackHandler(enabled = !showMenuSheet && backStack.size > 1) {
+                    navigateBack()
                 }
 
                 Surface(
@@ -102,70 +127,50 @@ class MainActivity : ComponentActivity() {
                             "home" -> HomeScreen(
                                 viewModel = viewModel,
                                 onMenuClick = { showMenuSheet = true },
-                                onNavigateToSettings = { currentScreen = "settings" }
+                                onNavigateToSettings = { navigateTo("settings", fromMenu = false) }
                             )
                             "quran" -> QuranScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                },
+                                onBack = { navigateBack() },
                                 isTranslationMode = false
                             )
                             "quran_translation" -> QuranScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                },
+                                onBack = { navigateBack() },
                                 isTranslationMode = true
                             )
                             "quran_audio" -> QuranAudioScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                }
+                                onBack = { navigateBack() }
                             )
                             "duas" -> DuasScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                }
+                                onBack = { navigateBack() }
                             )
                             "qibla" -> QiblaScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                }
+                                onBack = { navigateBack() }
                             )
                             "tasbih" -> TasbihScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                }
+                                onBack = { navigateBack() }
                             )
                             "prayers" -> PrayersScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                }
+                                onBack = { navigateBack() }
                             )
                             "settings" -> SettingsScreen(
                                 viewModel = viewModel,
-                                onBack = {
-                                    currentScreen = "home"
-                                    showMenuSheet = true
-                                }
+                                onBack = { navigateBack() }
                             )
                         }
 
                         // Luxury Royal Emerald & Gold Bottom Sheet Menu Overlay
                         if (showMenuSheet) {
+                            // Placed inside overlay so system Back ALWAYS closes the menu first (LIFO)
+                            BackHandler(enabled = true) {
+                                showMenuSheet = false
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -328,8 +333,7 @@ class MainActivity : ComponentActivity() {
                                                                     .weight(1f)
                                                                     .heightIn(min = 90.dp)
                                                                     .clickable {
-                                                                        currentScreen = item.id
-                                                                        showMenuSheet = false
+                                                                        navigateTo(item.id, fromMenu = true)
                                                                     }
                                                                     .testTag(item.testTag),
                                                                 shape = RoundedCornerShape(18.dp),
@@ -464,6 +468,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    data class NavEntry(
+        val screen: String,
+        val reopenMenuOnBack: Boolean = false
+    )
 
     data class MenuItem(
         val id: String,

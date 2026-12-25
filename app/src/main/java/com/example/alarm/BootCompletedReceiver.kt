@@ -12,6 +12,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 AdhanAlarmScheduler.scheduleAll(context)
+                DhikrReminderScheduler.scheduleNext(context)
             }
         }
     }

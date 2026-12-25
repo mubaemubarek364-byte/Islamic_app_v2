@@ -16,8 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,12 +54,16 @@ fun TasbihScreen(
 ) {
     val appLang by viewModel.appLanguage.collectAsState()
     val tasbihsList by viewModel.allTasbihs.collectAsState(emptyList())
+    val dhikrReminderEnabled by viewModel.dhikrReminderEnabled.collectAsState()
+    val dhikrIntervalMinutes by viewModel.dhikrIntervalMinutes.collectAsState()
+    val dhikrSelectedIds by viewModel.dhikrSelectedIds.collectAsState()
 
     val context = LocalContext.current
     val sharedPrefs = remember(context) { context.getSharedPreferences("islamic_settings", Context.MODE_PRIVATE) }
 
     var activeTasbih by remember { mutableStateOf<Tasbih?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showVoiceDhikrDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(tasbihsList) {
         val savedId = sharedPrefs.getInt("last_active_tasbih_id", -1)
@@ -115,6 +121,73 @@ fun TasbihScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                // Periodic Voice Dhikr Reminder Card (40 authentic Dhikr)
+                val activeDhikrCount = if (dhikrSelectedIds.isEmpty()) com.example.data.DhikrLibrary.allDhikr.size else dhikrSelectedIds.size
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showVoiceDhikrDialog = true },
+                    shape = RoundedCornerShape(18.dp),
+                    color = SanctuaryPalette.Surface,
+                    border = BorderStroke(1.dp, if (dhikrReminderEnabled) SanctuaryPalette.Gold else SanctuaryPalette.GoldBorderStrong)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(SanctuaryPalette.GoldSubtleBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.RecordVoiceOver,
+                                contentDescription = null,
+                                tint = SanctuaryPalette.GoldBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "በድምፅ ዚክር ማስታወሻ (40 ዚክር)"
+                                    "ar" -> "تذكير الذكر بالصوت (40 ذكر)"
+                                    else -> "Voice Dhikr Reminder (40)"
+                                },
+                                color = SanctuaryPalette.GoldBright,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = when {
+                                    dhikrReminderEnabled && appLang == "am" -> "በየ $dhikrIntervalMinutes ደቂቃው • $activeDhikrCount ዚክሮች"
+                                    dhikrReminderEnabled -> "Every $dhikrIntervalMinutes min • $activeDhikrCount Dhikr"
+                                    appLang == "am" -> "ሰዓትና 40 ዚክሮችን ለመምረጥ ይንኩ"
+                                    else -> "Tap to set interval & browse 40 Dhikr"
+                                },
+                                color = SanctuaryPalette.TextSecondary,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        Switch(
+                            checked = dhikrReminderEnabled,
+                            onCheckedChange = { viewModel.setDhikrReminderEnabled(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = SanctuaryPalette.TextOnGold,
+                                checkedTrackColor = SanctuaryPalette.Gold,
+                                uncheckedThumbColor = SanctuaryPalette.TextSecondary,
+                                uncheckedTrackColor = SanctuaryPalette.DeepNight,
+                                uncheckedBorderColor = SanctuaryPalette.GoldBorder
+                            )
+                        )
+                    }
+                }
+
                 // Dhikr Selector Tabs
                 if (tasbihsList.isNotEmpty()) {
                     ScrollableTabRow(
@@ -189,6 +262,30 @@ fun TasbihScreen(
                                     color = SanctuaryPalette.TextSecondary,
                                     fontSize = 13.sp,
                                     textAlign = TextAlign.Center
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    val libMatch = com.example.data.DhikrLibrary.findByName(t.name)
+                                    viewModel.speakDhikrNow(libMatch?.id)
+                                },
+                                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VolumeUp,
+                                    contentDescription = "Listen",
+                                    tint = SanctuaryPalette.GoldBright,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (appLang == "am") "በድምፅ አዳምጥ" else "Listen",
+                                    color = SanctuaryPalette.GoldBright,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -450,6 +547,13 @@ fun TasbihScreen(
             }
         )
     }
+
+    if (showVoiceDhikrDialog) {
+        DhikrReminderDialog(
+            viewModel = viewModel,
+            onDismiss = { showVoiceDhikrDialog = false }
+        )
+    }
 }
 
 private val defaultTasbihNames = setOf(
@@ -522,6 +626,15 @@ val dhikrDetailsMap = mapOf(
 )
 
 fun getDhikrDetails(name: String): DhikrDetails {
+    val libItem = com.example.data.DhikrLibrary.findByName(name)
+    if (libItem != null) {
+        return DhikrDetails(
+            arabic = libItem.arabic,
+            amharicTranslit = libItem.amharicTranslit,
+            amharicMeaning = libItem.amharicMeaning,
+            english = libItem.englishMeaning
+        )
+    }
     return dhikrDetailsMap[name] ?: DhikrDetails(
         arabic = "ذِكْرُ اللَّهِ",
         amharicTranslit = name,

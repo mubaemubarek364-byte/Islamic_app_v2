@@ -8,6 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -78,16 +83,24 @@ fun HomeScreen(
 
     val fajrEqamaWait by viewModel.fajrEqamaWait.collectAsState()
     val dhuhrEqamaWait by viewModel.dhuhrEqamaWait.collectAsState()
+    val jumuahEqamaWait by viewModel.jumuahEqamaWait.collectAsState()
     val asrEqamaWait by viewModel.asrEqamaWait.collectAsState()
     val maghribEqamaWait by viewModel.maghribEqamaWait.collectAsState()
     val ishaEqamaWait by viewModel.ishaEqamaWait.collectAsState()
 
     val fajrOffset by viewModel.fajrOffset.collectAsState()
     val dhuhrOffset by viewModel.dhuhrOffset.collectAsState()
+    val jumuahOffset by viewModel.jumuahOffset.collectAsState()
     val asrOffset by viewModel.asrOffset.collectAsState()
     val maghribOffset by viewModel.maghribOffset.collectAsState()
     val ishaOffset by viewModel.ishaOffset.collectAsState()
     val clockOffsetMinutes by viewModel.clockOffsetMinutes.collectAsState()
+
+    val jumuahTime by viewModel.jumuahTime.collectAsState()
+    val adhanEnabledMap by viewModel.adhanEnabledMap.collectAsState()
+    val customPrayerTimes by viewModel.customPrayerTimes.collectAsState()
+    val autoAdhanEnabled by viewModel.autoAdhanEnabled.collectAsState()
+    val context = LocalContext.current
 
     var selectedPrayerToAdjust by remember { mutableStateOf<String?>(null) }
     var showClockAdjustmentDialog by remember { mutableStateOf(false) }
@@ -158,14 +171,17 @@ fun HomeScreen(
 
     val fajrEqama = addMinutes(times.fajr, fajrEqamaWait)
     val zuhrEqama = addMinutes(times.dhuhr, dhuhrEqamaWait)
+    val jumuahEqama = addMinutes(jumuahTime, jumuahEqamaWait)
     val asrEqama = addMinutes(times.asr, asrEqamaWait)
     val maghribEqama = addMinutes(times.maghrib, maghribEqamaWait)
     val ishaEqama = addMinutes(times.isha, ishaEqamaWait)
+    val isFriday = dayOfWeek == Calendar.FRIDAY
 
     val countdownShort = if (nextPrayerCountdown.length >= 5) nextPrayerCountdown.take(5) else "00:00"
     val nextLabel = when (nextPrayerName.lowercase(Locale.US)) {
         "fajr" -> "AL FAJR"
         "dhuhr", "zuhr" -> "AL ZUHR"
+        "jumuah", "juma" -> "JUMU'AH"
         "asr" -> "AL ASR"
         "maghrib", "magrib" -> "MAGRIB"
         "isha" -> "AL ISHA"
@@ -176,6 +192,7 @@ fun HomeScreen(
         LedPrayerRow("Fajr", "الفجر", "AL FAJR", times.fajr, fajrEqama, false),
         LedPrayerRow(null, "الشروق / الضحى", "AL DHUHA/SHURQ", times.sunrise, "--:--", true),
         LedPrayerRow("Dhuhr", "الظهر", "AL ZUHR", times.dhuhr, zuhrEqama, false),
+        LedPrayerRow("Jumuah", "الجمعة", if (isFriday) "JUMU'AH • TODAY" else "JUMU'AH • FRI", jumuahTime, jumuahEqama, false, isJumuah = true),
         LedPrayerRow("Asr", "العصر", "AL ASR", times.asr, asrEqama, false),
         LedPrayerRow("Maghrib", "المغرب", "MAGRIB", times.maghrib, maghribEqama, false),
         LedPrayerRow("Isha", "العشاء", "AL ISHA", times.isha, ishaEqama, false)
@@ -569,13 +586,21 @@ fun HomeScreen(
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             prayerRows.forEach { row ->
+                                val isPrayerAdhanOn = row.key == null || (autoAdhanEnabled && adhanEnabledMap[row.key] != false)
+                                val isCustomTime = row.key != null && !customPrayerTimes[row.key].isNullOrBlank()
+                                val azanLedColor = when {
+                                    row.isSunrise -> MosqueClockColors.RedOn
+                                    !isPrayerAdhanOn -> MosqueClockColors.RedOn.copy(alpha = 0.35f)
+                                    else -> MosqueClockColors.RedOn
+                                }
+                                val isHighlightedJumuah = row.isJumuah && isFriday
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 50.dp)
+                                        .heightIn(min = 44.dp)
                                         .clickable(enabled = row.key != null) {
                                             if (row.key != null) selectedPrayerToAdjust = row.key
                                         },
@@ -587,15 +612,19 @@ fun HomeScreen(
                                             .weight(1f)
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(MosqueClockColors.LedBlack)
-                                            .border(1.2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(6.dp))
-                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                            .border(
+                                                if (isHighlightedJumuah) 1.5.dp else 1.2.dp,
+                                                if (isHighlightedJumuah) MosqueClockColors.GoldTrim else MosqueClockColors.LedBorder,
+                                                RoundedCornerShape(6.dp)
+                                            )
+                                            .padding(vertical = 6.dp, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SevenSegmentDisplay(
                                             text = formatTo12Hour(row.eqama),
-                                            activeColor = MosqueClockColors.GreenOn,
+                                            activeColor = if (isPrayerAdhanOn || row.isSunrise) MosqueClockColors.GreenOn else MosqueClockColors.GreenOn.copy(alpha = 0.45f),
                                             dimColor = MosqueClockColors.GreenOff,
-                                            digitHeight = 25.dp,
+                                            digitHeight = 22.dp,
                                             digitSpacing = 2.dp
                                         )
                                     }
@@ -604,7 +633,7 @@ fun HomeScreen(
                                     Column(
                                         modifier = Modifier
                                             .width(116.dp)
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                            .padding(horizontal = 4.dp, vertical = 1.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -612,22 +641,37 @@ fun HomeScreen(
                                                 text = row.arabicName,
                                                 fontFamily = QuranArabicFontFamily,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = if (row.isSunrise) 14.sp else 19.sp,
-                                                color = MosqueClockColors.InkBlack,
+                                                fontSize = if (row.isSunrise) 13.sp else 17.sp,
+                                                color = if (isHighlightedJumuah) MosqueClockColors.MahoganyDark else MosqueClockColors.InkBlack,
                                                 maxLines = 1,
                                                 textAlign = TextAlign.Center
                                             )
                                         }
-                                        Text(
-                                            text = row.englishName,
-                                            fontFamily = AppSansFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = if (row.isSunrise) 8.5.sp else 10.sp,
-                                            color = MosqueClockColors.InkBlack,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            if (row.key != null && !isPrayerAdhanOn) {
+                                                Icon(
+                                                    imageVector = Icons.Default.NotificationsOff,
+                                                    contentDescription = "Adhan muted",
+                                                    tint = MosqueClockColors.MahoganyMid.copy(alpha = 0.7f),
+                                                    modifier = Modifier
+                                                        .size(10.dp)
+                                                        .padding(end = 2.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = if (isCustomTime) "${row.englishName} *" else row.englishName,
+                                                fontFamily = AppSansFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = if (row.isSunrise) 8.sp else if (row.isJumuah) 8.5.sp else 9.5.sp,
+                                                color = if (isHighlightedJumuah) MosqueClockColors.RedOn else MosqueClockColors.InkBlack,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     }
 
                                     // RIGHT: AZAN (RED 7-SEGMENT LED)
@@ -636,15 +680,19 @@ fun HomeScreen(
                                             .weight(1f)
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(MosqueClockColors.LedBlack)
-                                            .border(1.2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(6.dp))
-                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                            .border(
+                                                if (isHighlightedJumuah) 1.5.dp else 1.2.dp,
+                                                if (isHighlightedJumuah) MosqueClockColors.GoldTrim else MosqueClockColors.LedBorder,
+                                                RoundedCornerShape(6.dp)
+                                            )
+                                            .padding(vertical = 6.dp, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SevenSegmentDisplay(
                                             text = formatTo12Hour(row.azan),
-                                            activeColor = MosqueClockColors.RedOn,
+                                            activeColor = azanLedColor,
                                             dimColor = MosqueClockColors.RedOff,
-                                            digitHeight = 25.dp,
+                                            digitHeight = 22.dp,
                                             digitSpacing = 2.dp
                                         )
                                     }
@@ -755,12 +803,13 @@ fun HomeScreen(
         }
     }
 
-    // DIALOG: Adjust Prayer Adhan Offset & Iqamah Wait
+    // DIALOG: Adjust Prayer Adhan ON/OFF, Custom Exact Time, Offset & Iqamah Wait
     if (selectedPrayerToAdjust != null) {
         val prayerKey = selectedPrayerToAdjust!!
         val (pNameAm, pNameEn) = when (prayerKey) {
             "Fajr" -> "ፈጅር" to "Fajr"
             "Dhuhr" -> "ዙህር" to "Dhuhr"
+            "Jumuah" -> "ጁምዓ (ዓርብ)" to "Jumu'ah (Friday)"
             "Asr" -> "ዐስር" to "Asr"
             "Maghrib" -> "መግሪብ" to "Maghrib"
             "Isha" -> "ዒሻእ" to "Isha"
@@ -769,6 +818,7 @@ fun HomeScreen(
         val currentOffset = when (prayerKey) {
             "Fajr" -> fajrOffset
             "Dhuhr" -> dhuhrOffset
+            "Jumuah" -> jumuahOffset
             "Asr" -> asrOffset
             "Maghrib" -> maghribOffset
             "Isha" -> ishaOffset
@@ -777,18 +827,31 @@ fun HomeScreen(
         val currentEqamaWait = when (prayerKey) {
             "Fajr" -> fajrEqamaWait
             "Dhuhr" -> dhuhrEqamaWait
+            "Jumuah" -> jumuahEqamaWait
             "Asr" -> asrEqamaWait
             "Maghrib" -> maghribEqamaWait
             "Isha" -> ishaEqamaWait
             else -> 0
         }
+        val currentAdhanTime = when (prayerKey) {
+            "Fajr" -> times.fajr
+            "Dhuhr" -> times.dhuhr
+            "Jumuah" -> jumuahTime
+            "Asr" -> times.asr
+            "Maghrib" -> times.maghrib
+            "Isha" -> times.isha
+            else -> "12:00"
+        }
+        val isAdhanOn = adhanEnabledMap[prayerKey] != false
+        val customTimeVal = customPrayerTimes[prayerKey].orEmpty()
+        val hasCustomTime = customTimeVal.isNotBlank()
 
         AlertDialog(
             onDismissRequest = { selectedPrayerToAdjust = null },
             containerColor = MosqueClockColors.CreamPanel,
             title = {
                 Text(
-                    text = if (appLang == "am") "$pNameAm ማስተካከያ" else "$pNameEn Adjustment",
+                    text = if (appLang == "am") "$pNameAm ማስተካከያ" else "$pNameEn Settings",
                     fontFamily = AppSansFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MosqueClockColors.MahoganyDark,
@@ -796,13 +859,165 @@ fun HomeScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ClockAdjustRow(
-                        label = if (appLang == "am") "የአዛን ሰዓት ማስተካከያ (ደቂቃ)" else "Adhan Offset (minutes)",
-                        valueText = if (currentOffset >= 0) "+$currentOffset min" else "$currentOffset min",
-                        onMinus = { viewModel.setPrayerOffset(prayerKey, currentOffset - 1) },
-                        onPlus = { viewModel.setPrayerOffset(prayerKey, currentOffset + 1) }
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Per-prayer Adhan ON/OFF toggle + "Only this prayer" shortcut
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.72f))
+                            .border(1.dp, MosqueClockColors.TanPillarBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (isAdhanOn) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                                    contentDescription = null,
+                                    tint = if (isAdhanOn) MosqueClockColors.MahoganyMid else Color.Gray,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (appLang == "am") "የዚህ ሰላት አዛን" else "Adhan Alert",
+                                    fontFamily = AppSansFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = MosqueClockColors.MahoganyDark
+                                )
+                            }
+                            Switch(
+                                checked = isAdhanOn,
+                                onCheckedChange = { viewModel.setPrayerAdhanEnabled(prayerKey, it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = MosqueClockColors.YellowOn,
+                                    checkedTrackColor = MosqueClockColors.MahoganyMid
+                                )
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.setOnlyPrayerAdhanEnabled(prayerKey) },
+                            border = BorderStroke(1.dp, MosqueClockColors.MahoganyMid),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MosqueClockColors.MahoganyDark),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("home_only_this_adhan_button")
+                        ) {
+                            Text(
+                                text = if (appLang == "am") "$pNameAm ብቻ አዛን እንዲል አድርግ" else "Adhan for $pNameEn Only",
+                                fontFamily = AppSansFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    // Custom Exact Adhan Time Picker
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.72f))
+                            .border(1.dp, MosqueClockColors.TanPillarBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (appLang == "am") {
+                                    if (hasCustomTime) "የተመረጠ ሰዓት" else "አዛን ሰዓት (አውቶ)"
+                                } else {
+                                    if (hasCustomTime) "Custom Adhan Time" else "Adhan Time (Auto)"
+                                },
+                                fontFamily = AppSansFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MosqueClockColors.MahoganyDark
+                            )
+                            Text(
+                                text = currentAdhanTime,
+                                fontFamily = ClockMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = if (hasCustomTime) MosqueClockColors.RedOn else MosqueClockColors.InkBlack
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val parts = currentAdhanTime.split(":")
+                                    val initH = parts.getOrNull(0)?.toIntOrNull() ?: 12
+                                    val initM = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                                    android.app.TimePickerDialog(
+                                        context,
+                                        { _, h, m ->
+                                            val formatted = String.format(Locale.US, "%02d:%02d", h, m)
+                                            viewModel.setCustomPrayerTime(prayerKey, formatted)
+                                        },
+                                        initH,
+                                        initM,
+                                        false
+                                    ).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MosqueClockColors.MahoganyMid,
+                                    contentColor = MosqueClockColors.YellowOn
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("home_pick_custom_time_button")
+                            ) {
+                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (appLang == "am") "ሰዓት ምረጥ" else "Pick Time",
+                                    fontFamily = AppSansFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (hasCustomTime) {
+                                OutlinedButton(
+                                    onClick = { viewModel.setCustomPrayerTime(prayerKey, "") },
+                                    border = BorderStroke(1.dp, MosqueClockColors.MahoganyMid),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MosqueClockColors.MahoganyDark),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(
+                                        text = if (appLang == "am") "አውቶ" else "Auto",
+                                        fontFamily = AppSansFontFamily,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!hasCustomTime) {
+                        ClockAdjustRow(
+                            label = if (appLang == "am") "የአዛን ሰዓት ማስተካከያ (ደቂቃ)" else "Adhan Offset (minutes)",
+                            valueText = if (currentOffset >= 0) "+$currentOffset min" else "$currentOffset min",
+                            onMinus = { viewModel.setPrayerOffset(prayerKey, currentOffset - 1) },
+                            onPlus = { viewModel.setPrayerOffset(prayerKey, currentOffset + 1) }
+                        )
+                    }
                     ClockAdjustRow(
                         label = if (appLang == "am") "የኢቃማ መጠባበቂያ (ደቂቃ)" else "Iqamah Wait (minutes)",
                         valueText = "$currentEqamaWait min",
@@ -954,7 +1169,8 @@ private data class LedPrayerRow(
     val englishName: String,
     val azan: String,
     val eqama: String,
-    val isSunrise: Boolean
+    val isSunrise: Boolean,
+    val isJumuah: Boolean = false
 )
 
 fun addMinutes(timeStr: String, minutesToAdd: Int): String {

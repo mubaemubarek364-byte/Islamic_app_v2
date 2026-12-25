@@ -159,6 +159,7 @@ private fun AdhanAlarmScreen(
     val arabicName = when (prayerName.lowercase(Locale.US)) {
         "fajr" -> "الفجر"
         "dhuhr", "zuhr" -> "الظهر"
+        "jumuah", "juma" -> "الجمعة"
         "asr" -> "العصر"
         "maghrib", "magrib" -> "المغرب"
         "isha" -> "العشاء"
@@ -168,6 +169,7 @@ private fun AdhanAlarmScreen(
     val amharicName = when (prayerName.lowercase(Locale.US)) {
         "fajr" -> "ፈጅር (ሱብህ)"
         "dhuhr", "zuhr" -> "ዙህር"
+        "jumuah", "juma" -> "ጁምዓ"
         "asr" -> "ዐስር"
         "maghrib", "magrib" -> "መግሪብ"
         "isha" -> "ዒሻእ"

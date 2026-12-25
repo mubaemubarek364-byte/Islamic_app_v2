@@ -31,13 +31,14 @@ class AdhanPlaybackService : Service() {
         private const val CHANNEL_ID = "adhan_fullscreen_alarm_v2"
         private const val NOTIFICATION_ID = 7701
 
-        private val muazzinUrls = listOf(
-            "https://www.islamcan.com/audio/adhan/azan1.mp3",
-            "https://www.islamcan.com/audio/adhan/azan2.mp3",
-            "https://www.islamcan.com/audio/adhan/azan3.mp3",
-            "https://www.islamcan.com/audio/adhan/azan16.mp3",
-            "https://www.islamcan.com/audio/adhan/azan10.mp3"
+        val muazzinAssets = listOf(
+            "adhan/adhan_makkah.mp3",
+            "adhan/adhan_madinah.mp3",
+            "adhan/adhan_aqsa.mp3",
+            "adhan/adhan_alafasy.mp3",
+            "adhan/adhan_qatami.mp3"
         )
+        const val IQAMAH_ASSET = "adhan/iqamah.mp3"
 
         fun stop(context: Context) {
             try {
@@ -48,12 +49,13 @@ class AdhanPlaybackService : Service() {
     }
 
     private var mediaPlayer: MediaPlayer? = null
+    private var activeAssetFd: android.content.res.AssetFileDescriptor? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var vibrator: Vibrator? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var fallbackRunnable: Runnable? = null
     private var autoStopRunnable: Runnable? = null
     private var isPlayingFallback = false
+    private var iqamahToneJob: Thread? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,10 +76,10 @@ class AdhanPlaybackService : Service() {
         startVibration()
         playAdhanOrFallback(isIqamah)
 
-        // Safety auto-stop after 4 minutes
+        // Safety auto-stop after 5 minutes (covers full 3m22s Makkah Adhan cleanly)
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
         autoStopRunnable = Runnable { stopAndFinish() }.also {
-            mainHandler.postDelayed(it, 4 * 60 * 1000L)
+            mainHandler.postDelayed(it, 5 * 60 * 1000L)
         }
 
         return START_NOT_STICKY
@@ -176,20 +178,19 @@ class AdhanPlaybackService : Service() {
 
         val prefs = getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
         val muazzinIdx = prefs.getInt("selected_muazzin_index", 0)
-        val audioUrl = if (isIqamah) {
-            "https://www.islamcan.com/audio/adhan/takbeer.mp3"
-        } else {
-            muazzinUrls.getOrElse(muazzinIdx) { muazzinUrls.first() }
+        val iqamahIdx = prefs.getInt("selected_iqamah_sound_index", 0)
+
+        // Handle synthesized tone options for Iqamah if user explicitly chose Beep or Chime
+        if (isIqamah && iqamahIdx != 0) {
+            playIqamahToneAlert(isBeep = iqamahIdx == 1)
+            return
         }
 
-        // If streaming hasn't started within 6s (e.g. offline/slow mobile data), ring built-in alarm sound
-        fallbackRunnable?.let { mainHandler.removeCallbacks(it) }
-        fallbackRunnable = Runnable {
-            if (!isPlayingFallback && mediaPlayer?.isPlaying != true) {
-                playLocalAlarmFallback(isIqamah)
-            }
-        }.also {
-            mainHandler.postDelayed(it, 6000L)
+        // Play authentic bundled MP3 straight from APK assets — 100% OFFLINE, zero delay!
+        val assetPath = if (isIqamah) {
+            IQAMAH_ASSET
+        } else {
+            muazzinAssets.getOrElse(muazzinIdx) { muazzinAssets.first() }
         }
 
         try {
@@ -198,11 +199,13 @@ class AdhanPlaybackService : Service() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
 
+            val afd = assets.openFd(assetPath)
+            activeAssetFd = afd
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(attrs)
-                setDataSource(audioUrl)
+                setVolume(1.0f, 1.0f)
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 setOnPreparedListener { mp ->
-                    fallbackRunnable?.let { mainHandler.removeCallbacks(it) }
                     try {
                         mp.start()
                     } catch (_: Exception) {
@@ -225,10 +228,39 @@ class AdhanPlaybackService : Service() {
         }
     }
 
+    private fun playIqamahToneAlert(isBeep: Boolean) {
+        val thread = Thread {
+            try {
+                val toneGen = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100)
+                if (isBeep) {
+                    for (i in 1..6) {
+                        if (Thread.currentThread().isInterrupted) break
+                        toneGen.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 250)
+                        Thread.sleep(450)
+                    }
+                } else {
+                    for (i in 1..4) {
+                        if (Thread.currentThread().isInterrupted) break
+                        toneGen.startTone(android.media.ToneGenerator.TONE_DTMF_D, 180)
+                        Thread.sleep(280)
+                        toneGen.startTone(android.media.ToneGenerator.TONE_DTMF_S, 180)
+                        Thread.sleep(500)
+                    }
+                }
+                toneGen.release()
+            } catch (_: InterruptedException) {
+            } catch (_: Exception) {
+            } finally {
+                mainHandler.post { stopAndFinish() }
+            }
+        }
+        iqamahToneJob = thread
+        thread.start()
+    }
+
     private fun playLocalAlarmFallback(isIqamah: Boolean) {
         if (isPlayingFallback) return
         isPlayingFallback = true
-        fallbackRunnable?.let { mainHandler.removeCallbacks(it) }
         releasePlayer()
 
         try {
@@ -293,6 +325,8 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun releasePlayer() {
+        iqamahToneJob?.interrupt()
+        iqamahToneJob = null
         try {
             mediaPlayer?.stop()
         } catch (_: Exception) {
@@ -302,10 +336,14 @@ class AdhanPlaybackService : Service() {
         } catch (_: Exception) {
         }
         mediaPlayer = null
+        try {
+            activeAssetFd?.close()
+        } catch (_: Exception) {
+        }
+        activeAssetFd = null
     }
 
     private fun stopAndFinish() {
-        fallbackRunnable?.let { mainHandler.removeCallbacks(it) }
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
         releasePlayer()
         try {
@@ -329,7 +367,6 @@ class AdhanPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        fallbackRunnable?.let { mainHandler.removeCallbacks(it) }
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
         releasePlayer()
         try {
@@ -348,6 +385,7 @@ class AdhanPlaybackService : Service() {
     private fun localizedPrayerAm(name: String): String = when (name.lowercase(Locale.US)) {
         "fajr" -> "ፈጅር (ሱብህ)"
         "dhuhr", "zuhr" -> "ዙህር"
+        "jumuah", "juma" -> "ጁምዓ"
         "asr" -> "ዐስር"
         "maghrib", "magrib" -> "መግሪብ"
         "isha" -> "ዒሻእ"
@@ -357,6 +395,7 @@ class AdhanPlaybackService : Service() {
     private fun localizedPrayerAr(name: String): String = when (name.lowercase(Locale.US)) {
         "fajr" -> "الفجر"
         "dhuhr", "zuhr" -> "الظهر"
+        "jumuah", "juma" -> "الجمعة"
         "asr" -> "العصر"
         "maghrib", "magrib" -> "المغرب"
         "isha" -> "العشاء"

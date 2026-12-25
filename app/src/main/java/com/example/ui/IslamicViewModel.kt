@@ -65,6 +65,9 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     private val _ishaOffset = MutableStateFlow(0)
     val ishaOffset: StateFlow<Int> = _ishaOffset.asStateFlow()
 
+    private val _jumuahOffset = MutableStateFlow(0)
+    val jumuahOffset: StateFlow<Int> = _jumuahOffset.asStateFlow()
+
     // Iqamah waiting times (in minutes)
     private val _fajrEqamaWait = MutableStateFlow(24)
     val fajrEqamaWait: StateFlow<Int> = _fajrEqamaWait.asStateFlow()
@@ -80,6 +83,27 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
 
     private val _ishaEqamaWait = MutableStateFlow(20)
     val ishaEqamaWait: StateFlow<Int> = _ishaEqamaWait.asStateFlow()
+
+    private val _jumuahEqamaWait = MutableStateFlow(25)
+    val jumuahEqamaWait: StateFlow<Int> = _jumuahEqamaWait.asStateFlow()
+
+    // Separate effective Jumu'ah (Friday) time
+    private val _jumuahTime = MutableStateFlow("12:24")
+    val jumuahTime: StateFlow<String> = _jumuahTime.asStateFlow()
+
+    // Per-prayer Adhan enabled toggles (e.g., user can enable ONLY Asr or ONLY Fajr)
+    private val trackedPrayerKeys = listOf("Fajr", "Dhuhr", "Jumuah", "Asr", "Maghrib", "Isha")
+
+    private val _adhanEnabledMap = MutableStateFlow(
+        trackedPrayerKeys.associateWith { true }
+    )
+    val adhanEnabledMap: StateFlow<Map<String, Boolean>> = _adhanEnabledMap.asStateFlow()
+
+    // Custom manual time overrides per prayer ("HH:mm", or "" for auto-calculated)
+    private val _customPrayerTimes = MutableStateFlow(
+        trackedPrayerKeys.associateWith { "" }
+    )
+    val customPrayerTimes: StateFlow<Map<String, String>> = _customPrayerTimes.asStateFlow()
 
     // Main clock calibration / offset in minutes
     private val _clockOffsetMinutes = MutableStateFlow(0)
@@ -107,35 +131,52 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     private val _nextIqamahCountdown = MutableStateFlow("00:00:00")
     val nextIqamahCountdown: StateFlow<String> = _nextIqamahCountdown.asStateFlow()
 
-    // Adhan Voice / Muazzin selection
+    // Adhan Voice / Muazzin selection (ALL 5 bundled offline inside assets/adhan/)
     val muazzinNames = listOf(
-        "Ali Al-Mulla (Makkah)",
-        "Madinah Adhan",
-        "Al-Aqsa Adhan",
-        "Abdul Basit (Egypt)",
-        "Yusuf Islam (UK)"
+        "Makkah Adhan (Offline)",
+        "Madinah Adhan (Offline)",
+        "Al-Aqsa Adhan (Offline)",
+        "Mishary Alafasy Fajr (Offline)",
+        "Nasser Al-Qatami (Offline)"
     )
 
-    val muazzinUrls = listOf(
-        "https://www.islamcan.com/audio/adhan/azan1.mp3",
-        "https://www.islamcan.com/audio/adhan/azan2.mp3",
-        "https://www.islamcan.com/audio/adhan/azan3.mp3",
-        "https://www.islamcan.com/audio/adhan/azan16.mp3",
-        "https://www.islamcan.com/audio/adhan/azan10.mp3"
-    )
+    val muazzinAssets = com.example.alarm.AdhanPlaybackService.muazzinAssets
 
     private val _selectedMuazzinIndex = MutableStateFlow(0)
     val selectedMuazzinIndex: StateFlow<Int> = _selectedMuazzinIndex.asStateFlow()
 
     // Iqamah Sound Alert selection
     val iqamahSoundNames = listOf(
-        "Makkah Takbeer",
+        "Iqamah Voice (Offline)",
         "Standard Beep Alert",
         "Soft Chime / Bell"
     )
 
     private val _selectedIqamahSoundIndex = MutableStateFlow(0)
     val selectedIqamahSoundIndex: StateFlow<Int> = _selectedIqamahSoundIndex.asStateFlow()
+
+    // Periodic Voice Dhikr Reminder settings (40 authentic Dhikr library)
+    private val _dhikrReminderEnabled = MutableStateFlow(false)
+    val dhikrReminderEnabled: StateFlow<Boolean> = _dhikrReminderEnabled.asStateFlow()
+
+    private val _dhikrIntervalMinutes = MutableStateFlow(30)
+    val dhikrIntervalMinutes: StateFlow<Int> = _dhikrIntervalMinutes.asStateFlow()
+
+    private val _dhikrVoiceLang = MutableStateFlow("ar")
+    val dhikrVoiceLang: StateFlow<String> = _dhikrVoiceLang.asStateFlow()
+
+    private val _dhikrRepeatCount = MutableStateFlow(1)
+    val dhikrRepeatCount: StateFlow<Int> = _dhikrRepeatCount.asStateFlow()
+
+    private val _dhikrActiveHoursOnly = MutableStateFlow(true)
+    val dhikrActiveHoursOnly: StateFlow<Boolean> = _dhikrActiveHoursOnly.asStateFlow()
+
+    private val _dhikrRandomOrder = MutableStateFlow(false)
+    val dhikrRandomOrder: StateFlow<Boolean> = _dhikrRandomOrder.asStateFlow()
+
+    // Empty set means ALL 40 Dhikr enabled
+    private val _dhikrSelectedIds = MutableStateFlow<Set<Int>>(emptySet())
+    val dhikrSelectedIds: StateFlow<Set<Int>> = _dhikrSelectedIds.asStateFlow()
 
     // Today's prayer logging
     private val _currentDateString = MutableStateFlow("")
@@ -150,6 +191,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
 
     // Adhan playback
     private var adhanPlayer: MediaPlayer? = null
+    private var adhanAssetFd: android.content.res.AssetFileDescriptor? = null
     private val _isAdhanPlaying = MutableStateFlow(false)
     val isAdhanPlaying: StateFlow<Boolean> = _isAdhanPlaying.asStateFlow()
 
@@ -266,17 +308,38 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         _asrOffset.value = prefs.getInt("offset_Asr", 0)
         _maghribOffset.value = prefs.getInt("offset_Maghrib", 0)
         _ishaOffset.value = prefs.getInt("offset_Isha", 0)
+        _jumuahOffset.value = prefs.getInt("offset_Jumuah", 0)
 
         _fajrEqamaWait.value = prefs.getInt("eqama_wait_Fajr", 24)
         _dhuhrEqamaWait.value = prefs.getInt("eqama_wait_Dhuhr", 15)
         _asrEqamaWait.value = prefs.getInt("eqama_wait_Asr", 15)
         _maghribEqamaWait.value = prefs.getInt("eqama_wait_Maghrib", 12)
         _ishaEqamaWait.value = prefs.getInt("eqama_wait_Isha", 20)
+        _jumuahEqamaWait.value = prefs.getInt("eqama_wait_Jumuah", 25)
+
+        _adhanEnabledMap.value = trackedPrayerKeys.associateWith { key ->
+            prefs.getBoolean("adhan_enabled_$key", true)
+        }
+        _customPrayerTimes.value = trackedPrayerKeys.associateWith { key ->
+            prefs.getString("custom_time_$key", "") ?: ""
+        }
 
         _clockOffsetMinutes.value = prefs.getInt("clock_offset_minutes", 0)
 
         _selectedMuazzinIndex.value = prefs.getInt("selected_muazzin_index", 0)
         _selectedIqamahSoundIndex.value = prefs.getInt("selected_iqamah_sound_index", 0)
+
+        // Load Voice Dhikr Reminder settings
+        _dhikrReminderEnabled.value = prefs.getBoolean(com.example.alarm.DhikrReminderScheduler.KEY_ENABLED, false)
+        _dhikrIntervalMinutes.value = prefs.getInt(com.example.alarm.DhikrReminderScheduler.KEY_INTERVAL_MIN, 30)
+        _dhikrVoiceLang.value = prefs.getString(com.example.alarm.DhikrReminderScheduler.KEY_VOICE_LANG, "ar") ?: "ar"
+        _dhikrRepeatCount.value = prefs.getInt(com.example.alarm.DhikrReminderScheduler.KEY_REPEAT_COUNT, 1)
+        _dhikrActiveHoursOnly.value = prefs.getBoolean(com.example.alarm.DhikrReminderScheduler.KEY_ACTIVE_HOURS_ONLY, true)
+        _dhikrRandomOrder.value = prefs.getBoolean(com.example.alarm.DhikrReminderScheduler.KEY_RANDOM_ORDER, false)
+        _dhikrSelectedIds.value = prefs.getStringSet(com.example.alarm.DhikrReminderScheduler.KEY_SELECTED_IDS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
 
         // Load saved last read Mushaf page
         _mushafPage.value = prefs.getInt("mushaf_last_page", 1)
@@ -291,13 +354,16 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         // Start Clock Ticker
         startClockTicker()
 
-        // Schedule daily Adhan Notifications on startup
+        // Schedule daily Adhan Notifications & periodic Voice Dhikr on startup
         try {
             com.example.worker.AdhanNotificationWorker.schedulePrayerNotifications(
                 application,
                 savedLat,
                 savedLng
             )
+            if (_dhikrReminderEnabled.value) {
+                com.example.alarm.DhikrReminderScheduler.scheduleNext(application)
+            }
         } catch (t: Throwable) {
             t.printStackTrace()
         }
@@ -423,17 +489,20 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             method = method
         )
 
-        // Apply individual prayer time offset calibrations
+        // Apply individual custom times (if set) or offset calibrations
+        val customMap = _customPrayerTimes.value
         val calibratedTimes = PrayerTimesCalculator.PrayerTimes(
-            fajr = applyOffset(rawTimes.fajr, _fajrOffset.value),
+            fajr = customMap["Fajr"]?.takeIf { it.isNotBlank() } ?: applyOffset(rawTimes.fajr, _fajrOffset.value),
             sunrise = rawTimes.sunrise,
-            dhuhr = applyOffset(rawTimes.dhuhr, _dhuhrOffset.value),
-            asr = applyOffset(rawTimes.asr, _asrOffset.value),
-            maghrib = applyOffset(rawTimes.maghrib, _maghribOffset.value),
-            isha = applyOffset(rawTimes.isha, _ishaOffset.value)
+            dhuhr = customMap["Dhuhr"]?.takeIf { it.isNotBlank() } ?: applyOffset(rawTimes.dhuhr, _dhuhrOffset.value),
+            asr = customMap["Asr"]?.takeIf { it.isNotBlank() } ?: applyOffset(rawTimes.asr, _asrOffset.value),
+            maghrib = customMap["Maghrib"]?.takeIf { it.isNotBlank() } ?: applyOffset(rawTimes.maghrib, _maghribOffset.value),
+            isha = customMap["Isha"]?.takeIf { it.isNotBlank() } ?: applyOffset(rawTimes.isha, _ishaOffset.value)
         )
 
         _prayerTimes.value = calibratedTimes
+        _jumuahTime.value = customMap["Jumuah"]?.takeIf { it.isNotBlank() }
+            ?: applyOffset(rawTimes.dhuhr, _jumuahOffset.value)
     }
 
     private fun addMinutes(timeStr: String, minutesToAdd: Int): String {
@@ -459,10 +528,13 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         val dateOnlyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
         val datePrefix = dateOnlyFormat.format(now.time)
 
-        // Track the 5 obligatory prayers (Adhans) — Shuruq (Sunrise) is NOT an Adhan!
+        val isFriday = now.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+        val jumuahActiveToday = isFriday && (_adhanEnabledMap.value["Jumuah"] != false)
+
+        // Track the 5 obligatory prayers (Adhans) — on Friday, Jumu'ah replaces Dhuhr
         val prayerTimeMap = listOf(
             "Fajr" to times.fajr,
-            "Zuhr" to times.dhuhr,
+            if (jumuahActiveToday) "Jumuah" to _jumuahTime.value else "Zuhr" to times.dhuhr,
             "Asr" to times.asr,
             "Magrib" to times.maghrib,
             "Isha" to times.isha
@@ -520,7 +592,11 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         // Calculate Next Iqamah Countdown
         val eqamaTimeMap = listOf(
             "Fajr" to addMinutes(times.fajr, _fajrEqamaWait.value),
-            "Zuhr" to addMinutes(times.dhuhr, _dhuhrEqamaWait.value),
+            if (jumuahActiveToday) {
+                "Jumuah" to addMinutes(_jumuahTime.value, _jumuahEqamaWait.value)
+            } else {
+                "Zuhr" to addMinutes(times.dhuhr, _dhuhrEqamaWait.value)
+            },
             "Asr" to addMinutes(times.asr, _asrEqamaWait.value),
             "Magrib" to addMinutes(times.maghrib, _maghribEqamaWait.value),
             "Isha" to addMinutes(times.isha, _ishaEqamaWait.value)
@@ -635,6 +711,10 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                 _ishaOffset.value = offset
                 prefs.edit().putInt("offset_Isha", offset).apply()
             }
+            "Jumuah" -> {
+                _jumuahOffset.value = offset
+                prefs.edit().putInt("offset_Jumuah", offset).apply()
+            }
         }
         refreshTimesAndAlarms(rescheduleAlarms = true)
     }
@@ -663,8 +743,141 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                 _ishaEqamaWait.value = clamped
                 prefs.edit().putInt("eqama_wait_Isha", clamped).apply()
             }
+            "Jumuah" -> {
+                _jumuahEqamaWait.value = clamped
+                prefs.edit().putInt("eqama_wait_Jumuah", clamped).apply()
+            }
         }
         refreshTimesAndAlarms(rescheduleAlarms = true)
+    }
+
+    fun setPrayerAdhanEnabled(prayerName: String, enabled: Boolean) {
+        val updated = _adhanEnabledMap.value.toMutableMap().apply { put(prayerName, enabled) }
+        _adhanEnabledMap.value = updated
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("adhan_enabled_$prayerName", enabled).apply()
+        refreshTimesAndAlarms(rescheduleAlarms = true)
+    }
+
+    fun setOnlyPrayerAdhanEnabled(prayerName: String) {
+        val updated = trackedPrayerKeys.associateWith { it == prayerName }
+        _adhanEnabledMap.value = updated
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        trackedPrayerKeys.forEach { key ->
+            editor.putBoolean("adhan_enabled_$key", key == prayerName)
+        }
+        editor.apply()
+        if (!_autoAdhanEnabled.value) {
+            _autoAdhanEnabled.value = true
+            prefs.edit().putBoolean("auto_adhan_enabled", true).apply()
+        }
+        refreshTimesAndAlarms(rescheduleAlarms = true)
+    }
+
+    fun setAllPrayersAdhanEnabled(enabled: Boolean) {
+        val updated = trackedPrayerKeys.associateWith { enabled }
+        _adhanEnabledMap.value = updated
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        trackedPrayerKeys.forEach { key ->
+            editor.putBoolean("adhan_enabled_$key", enabled)
+        }
+        editor.apply()
+        refreshTimesAndAlarms(rescheduleAlarms = true)
+    }
+
+    fun setCustomPrayerTime(prayerName: String, time24: String?) {
+        val clean = time24?.trim().orEmpty()
+        val updated = _customPrayerTimes.value.toMutableMap().apply { put(prayerName, clean) }
+        _customPrayerTimes.value = updated
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putString("custom_time_$prayerName", clean).apply()
+        refreshTimesAndAlarms(rescheduleAlarms = true)
+    }
+
+    // Periodic Voice Dhikr Reminder controls
+    fun setDhikrReminderEnabled(enabled: Boolean) {
+        _dhikrReminderEnabled.value = enabled
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(com.example.alarm.DhikrReminderScheduler.KEY_ENABLED, enabled).apply()
+        com.example.alarm.DhikrReminderScheduler.scheduleNext(getApplication())
+    }
+
+    fun setDhikrIntervalMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(5, 240)
+        _dhikrIntervalMinutes.value = clamped
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putInt(com.example.alarm.DhikrReminderScheduler.KEY_INTERVAL_MIN, clamped).apply()
+        if (_dhikrReminderEnabled.value) {
+            com.example.alarm.DhikrReminderScheduler.scheduleNext(getApplication())
+        }
+    }
+
+    fun setDhikrVoiceLang(lang: String) {
+        _dhikrVoiceLang.value = lang
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putString(com.example.alarm.DhikrReminderScheduler.KEY_VOICE_LANG, lang).apply()
+    }
+
+    fun setDhikrRepeatCount(count: Int) {
+        val clamped = count.coerceIn(1, 3)
+        _dhikrRepeatCount.value = clamped
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putInt(com.example.alarm.DhikrReminderScheduler.KEY_REPEAT_COUNT, clamped).apply()
+    }
+
+    fun setDhikrActiveHoursOnly(activeOnly: Boolean) {
+        _dhikrActiveHoursOnly.value = activeOnly
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(com.example.alarm.DhikrReminderScheduler.KEY_ACTIVE_HOURS_ONLY, activeOnly).apply()
+        if (_dhikrReminderEnabled.value) {
+            com.example.alarm.DhikrReminderScheduler.scheduleNext(getApplication())
+        }
+    }
+
+    fun setDhikrRandomOrder(random: Boolean) {
+        _dhikrRandomOrder.value = random
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(com.example.alarm.DhikrReminderScheduler.KEY_RANDOM_ORDER, random).apply()
+    }
+
+    fun toggleDhikrSelected(id: Int) {
+        val allIds = DhikrLibrary.allDhikr.map { it.id }.toSet()
+        val current = if (_dhikrSelectedIds.value.isEmpty()) allIds.toMutableSet() else _dhikrSelectedIds.value.toMutableSet()
+        if (current.contains(id)) {
+            if (current.size > 1) current.remove(id)
+        } else {
+            current.add(id)
+        }
+        val normalized = if (current.size == allIds.size) emptySet() else current
+        _dhikrSelectedIds.value = normalized
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putStringSet(
+            com.example.alarm.DhikrReminderScheduler.KEY_SELECTED_IDS,
+            normalized.map { it.toString() }.toSet()
+        ).apply()
+    }
+
+    fun selectAllDhikr() {
+        _dhikrSelectedIds.value = emptySet()
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putStringSet(com.example.alarm.DhikrReminderScheduler.KEY_SELECTED_IDS, emptySet()).apply()
+    }
+
+    fun clearSelectedDhikr() {
+        val single = setOf(1)
+        _dhikrSelectedIds.value = single
+        val prefs = getApplication<Application>().getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        prefs.edit().putStringSet(com.example.alarm.DhikrReminderScheduler.KEY_SELECTED_IDS, setOf("1")).apply()
+    }
+
+    fun speakDhikrNow(dhikrId: Int? = null) {
+        com.example.alarm.DhikrVoiceService.speakSingle(getApplication(), dhikrId = dhikrId, isPreview = true)
+    }
+
+    fun stopDhikrVoice() {
+        com.example.alarm.DhikrVoiceService.stop(getApplication())
     }
 
     fun setCalculationMethod(method: PrayerTimesCalculator.CalculationMethod) {
@@ -779,14 +992,16 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         try {
             stopAdhan()
             val index = _selectedMuazzinIndex.value
-            val url = muazzinUrls.getOrElse(index) { muazzinUrls[0] }
+            val assetPath = muazzinAssets.getOrElse(index) { muazzinAssets.first() }
             val attrs = android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_ALARM)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
+            val afd = getApplication<Application>().assets.openFd(assetPath)
+            adhanAssetFd = afd
             adhanPlayer = MediaPlayer().apply {
                 setAudioAttributes(attrs)
-                setDataSource(url)
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 setOnPreparedListener {
                     start()
                     _isAdhanPlaying.value = true
@@ -795,13 +1010,13 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                     stopAdhan()
                 }
                 setOnErrorListener { _, _, _ ->
-                    _isAdhanPlaying.value = false
+                    stopAdhan()
                     true
                 }
                 prepareAsync()
             }
         } catch (e: Exception) {
-            _isAdhanPlaying.value = false
+            stopAdhan()
         }
     }
 
@@ -813,8 +1028,14 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             // Ignore
         } finally {
             adhanPlayer = null
-            _isAdhanPlaying.value = false
         }
+        try {
+            adhanAssetFd?.close()
+        } catch (_: Exception) {
+        } finally {
+            adhanAssetFd = null
+        }
+        _isAdhanPlaying.value = false
     }
 
     fun setSelectedMuazzinIndex(index: Int) {
@@ -831,6 +1052,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
 
     // Iqamah Preview Playback
     private var iqamahPlayer: MediaPlayer? = null
+    private var iqamahAssetFd: android.content.res.AssetFileDescriptor? = null
     private val _isIqamahPlaying = MutableStateFlow(false)
     val isIqamahPlaying: StateFlow<Boolean> = _isIqamahPlaying.asStateFlow()
 
@@ -847,15 +1069,28 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             stopIqamah()
             val index = _selectedIqamahSoundIndex.value
             if (index == 0) {
-                // Play Makkah Takbeer URL
+                // Play bundled offline Iqamah MP3 voice
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+                val afd = getApplication<Application>().assets.openFd(
+                    com.example.alarm.AdhanPlaybackService.IQAMAH_ASSET
+                )
+                iqamahAssetFd = afd
                 iqamahPlayer = MediaPlayer().apply {
-                    setDataSource("https://www.islamcan.com/audio/adhan/takbeer.mp3")
+                    setAudioAttributes(attrs)
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                     setOnPreparedListener {
                         start()
                         _isIqamahPlaying.value = true
                     }
                     setOnCompletionListener {
                         stopIqamah()
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        stopIqamah()
+                        true
                     }
                     prepareAsync()
                 }
@@ -909,8 +1144,14 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             // Ignore
         } finally {
             iqamahPlayer = null
-            _isIqamahPlaying.value = false
         }
+        try {
+            iqamahAssetFd?.close()
+        } catch (_: Exception) {
+        } finally {
+            iqamahAssetFd = null
+        }
+        _isIqamahPlaying.value = false
     }
 
     // Quran MP3 playback functions (offline-first with automatic cache & CDN fallback)

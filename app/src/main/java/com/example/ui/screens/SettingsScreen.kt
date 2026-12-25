@@ -78,20 +78,30 @@ fun SettingsScreen(
 
     val fajrEqamaWait by viewModel.fajrEqamaWait.collectAsState()
     val dhuhrEqamaWait by viewModel.dhuhrEqamaWait.collectAsState()
+    val jumuahEqamaWait by viewModel.jumuahEqamaWait.collectAsState()
     val asrEqamaWait by viewModel.asrEqamaWait.collectAsState()
     val maghribEqamaWait by viewModel.maghribEqamaWait.collectAsState()
     val ishaEqamaWait by viewModel.ishaEqamaWait.collectAsState()
+    val jumuahOffset by viewModel.jumuahOffset.collectAsState()
+    val jumuahTime by viewModel.jumuahTime.collectAsState()
+    val prayerTimes by viewModel.prayerTimes.collectAsState()
+    val adhanEnabledMap by viewModel.adhanEnabledMap.collectAsState()
+    val customPrayerTimes by viewModel.customPrayerTimes.collectAsState()
 
     val selectedMuazzinIndex by viewModel.selectedMuazzinIndex.collectAsState()
     val selectedIqamahSoundIndex by viewModel.selectedIqamahSoundIndex.collectAsState()
     val isIqamahPlaying by viewModel.isIqamahPlaying.collectAsState()
     val quranTransLang by viewModel.quranTranslationLang.collectAsState()
     val onlineAutoTranslate by viewModel.onlineAutoTranslateEnabled.collectAsState()
+    val dhikrReminderEnabled by viewModel.dhikrReminderEnabled.collectAsState()
+    val dhikrIntervalMinutes by viewModel.dhikrIntervalMinutes.collectAsState()
+    val dhikrSelectedIds by viewModel.dhikrSelectedIds.collectAsState()
 
     var showPresetDialog by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
     var showMethodDialog by remember { mutableStateOf(false) }
     var showWorldLangDialog by remember { mutableStateOf(false) }
+    var showVoiceDhikrDialog by remember { mutableStateOf(false) }
 
     // Clean accordion states (only expand what the user taps)
     var expandedSection by remember { mutableStateOf<String?>(null) }
@@ -698,6 +708,28 @@ fun SettingsScreen(
                             }
                         }
 
+                        SectionDivider()
+
+                        // Periodic Voice Dhikr Reminder (40 authentic Dhikr)
+                        val activeDhikrCount = if (dhikrSelectedIds.isEmpty()) com.example.data.DhikrLibrary.allDhikr.size else dhikrSelectedIds.size
+                        SettingsRowItem(
+                            icon = Icons.Default.RecordVoiceOver,
+                            title = when (appLang) {
+                                "am" -> "በድምፅ ዚክር ማስታወሻ (40 ዚክር)"
+                                "ar" -> "تذكير الذكر بالصوت (40 ذكر)"
+                                else -> "Voice Dhikr Reminder (40)"
+                            },
+                            subtitle = when {
+                                dhikrReminderEnabled && appLang == "am" -> "በርቷል • በየ $dhikrIntervalMinutes ደቂቃው ($activeDhikrCount ዚክሮች)"
+                                dhikrReminderEnabled && appLang == "ar" -> "مفعل • كل $dhikrIntervalMinutes دقيقة ($activeDhikrCount)"
+                                dhikrReminderEnabled -> "Active • Every $dhikrIntervalMinutes min ($activeDhikrCount Dhikr)"
+                                appLang == "am" -> "ጠፍቷል • ሰዓትና 40 ዚክሮችን ያስተካክሉ"
+                                else -> "Off • Set interval & choose from 40 Dhikr"
+                            },
+                            trailingIcon = Icons.Default.ChevronRight,
+                            onClick = { showVoiceDhikrDialog = true }
+                        )
+
                         // Optional Exact Alarm permission prompt on Android 12+
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             val alarmMgr = remember(context) {
@@ -752,63 +784,180 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. PRAYER TIME OFFSETS & IQAMAH (ONE CLEAN UNIFIED CARD!)
+            // 4. PER-PRAYER ADHAN, JUMU'AH, CUSTOM TIME & IQAMAH (ONE CLEAN UNIFIED CARD!)
             item {
+                val pTimes = prayerTimes ?: PrayerTimesCalculator.PrayerTimes(
+                    fajr = "05:21", sunrise = "06:36", dhuhr = "12:24",
+                    asr = "15:43", maghrib = "18:12", isha = "19:23"
+                )
                 val prayers = listOf(
-                    PrayerAdjustItem("Fajr", IslamicTranslations.get("fajr", appLang), "ፈጅር / الفجر", fajrOffset, fajrEqamaWait, Icons.Default.WbTwilight),
-                    PrayerAdjustItem("Dhuhr", IslamicTranslations.get("dhuhr", appLang), "ዙህር / الظهر", dhuhrOffset, dhuhrEqamaWait, Icons.Default.WbSunny),
-                    PrayerAdjustItem("Asr", IslamicTranslations.get("asr", appLang), "ዐስር / العصر", asrOffset, asrEqamaWait, Icons.Default.LightMode),
-                    PrayerAdjustItem("Maghrib", IslamicTranslations.get("maghrib", appLang), "መግሪብ / المغرب", maghribOffset, maghribEqamaWait, Icons.Default.NightsStay),
-                    PrayerAdjustItem("Isha", IslamicTranslations.get("isha", appLang), "ዒሻእ / العشاء", ishaOffset, ishaEqamaWait, Icons.Default.Bedtime)
+                    PrayerAdjustItem("Fajr", IslamicTranslations.get("fajr", appLang), "ፈጅር / الفجر", pTimes.fajr, fajrOffset, fajrEqamaWait, Icons.Default.WbTwilight),
+                    PrayerAdjustItem("Dhuhr", IslamicTranslations.get("dhuhr", appLang), "ዙህር / الظهر", pTimes.dhuhr, dhuhrOffset, dhuhrEqamaWait, Icons.Default.WbSunny),
+                    PrayerAdjustItem(
+                        "Jumuah",
+                        when (appLang) {
+                            "am" -> "ጁምዓ (ዓርብ)"
+                            "ar" -> "الجمعة"
+                            else -> "Jumu'ah (Friday)"
+                        },
+                        "ጁምዓ / الجمعة",
+                        jumuahTime,
+                        jumuahOffset,
+                        jumuahEqamaWait,
+                        Icons.Default.Mosque
+                    ),
+                    PrayerAdjustItem("Asr", IslamicTranslations.get("asr", appLang), "ዐስር / العصر", pTimes.asr, asrOffset, asrEqamaWait, Icons.Default.LightMode),
+                    PrayerAdjustItem("Maghrib", IslamicTranslations.get("maghrib", appLang), "መግሪብ / المغرب", pTimes.maghrib, maghribOffset, maghribEqamaWait, Icons.Default.NightsStay),
+                    PrayerAdjustItem("Isha", IslamicTranslations.get("isha", appLang), "ዒሻእ / العشاء", pTimes.isha, ishaOffset, ishaEqamaWait, Icons.Default.Bedtime)
                 )
 
+                val enabledCount = prayers.count { adhanEnabledMap[it.key] != false }
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel(
-                        text = when (appLang) {
-                            "am" -> "የሶላት ሰዓት እና ኢቃማህ ማስተካከያ"
-                            "ar" -> "تعديل أوقات الصلاة والإقامة"
-                            else -> "PRAYER TIME & IQAMAH"
-                        }
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionLabel(
+                            text = when (appLang) {
+                                "am" -> "የአዛን ምርጫ፣ ጁምዓ እና ሰዓት"
+                                "ar" -> "تخصيص الأذان والجمعة"
+                                else -> "ADHAN, JUMU'AH & CUSTOM TIME"
+                            }
+                        )
+                        Text(
+                            text = "$enabledCount/${prayers.size}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SanctuaryPalette.GoldSoft,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                    }
                     SettingsGroupCard {
+                        // Quick All On / All Off helper bar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(SettingsPalette.SubtleTint)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "የፈለጉትን ብቻ ይምረጡ"
+                                    "ar" -> "اختر الصلوات"
+                                    else -> "Choose which ring:"
+                                },
+                                fontSize = 11.5.sp,
+                                color = SettingsPalette.TextSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = { viewModel.setAllPrayersAdhanEnabled(true) },
+                                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("adhan_all_on_button")
+                            ) {
+                                Text(
+                                    text = if (appLang == "am") "ሁሉም" else "All On",
+                                    fontSize = 11.5.sp,
+                                    color = SanctuaryPalette.GoldBright,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.setAllPrayersAdhanEnabled(false) },
+                                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("adhan_all_off_button")
+                            ) {
+                                Text(
+                                    text = if (appLang == "am") "ሁሉን ዝጋ" else "Mute All",
+                                    fontSize = 11.5.sp,
+                                    color = SettingsPalette.TextSecondary
+                                )
+                            }
+                        }
+                        SectionDivider()
+
                         prayers.forEachIndexed { index, item ->
                             val isOpen = expandedPrayer == item.key
+                            val isAdhanOn = adhanEnabledMap[item.key] != false
+                            val hasCustomTime = !customPrayerTimes[item.key].isNullOrBlank()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
                                         expandedPrayer = if (isOpen) null else item.key
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconBadge(item.icon)
-                                Spacer(modifier = Modifier.width(14.dp))
+                                IconBadge(
+                                    item.icon,
+                                    tint = if (isAdhanOn) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary.copy(alpha = 0.6f)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = item.displayName,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isAdhanOn) SettingsPalette.TextPrimary else SettingsPalette.TextSecondary
+                                        )
+                                        if (hasCustomTime) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = SanctuaryPalette.Gold.copy(alpha = 0.22f)
+                                            ) {
+                                                Text(
+                                                    text = if (appLang == "am") "ብጁ" else "Custom",
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = SanctuaryPalette.GoldBright,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
-                                        text = item.displayName,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = SettingsPalette.TextPrimary
-                                    )
-                                    Text(
-                                        text = item.subLabel,
-                                        fontSize = 11.sp,
-                                        color = SettingsPalette.TextSecondary
+                                        text = "${item.effectiveTime}  •  " + (if (appLang == "am") "ኢቃማ ${item.iqamah}ደ" else "Iqamah ${item.iqamah}m"),
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = if (hasCustomTime) SanctuaryPalette.GoldSoft else SettingsPalette.TextSecondary
                                     )
                                 }
-                                Text(
-                                    text = "${if (item.offset >= 0) "+" else ""}${item.offset}m  •  ${item.iqamah}m",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SettingsPalette.Primary
+                                Switch(
+                                    checked = isAdhanOn,
+                                    onCheckedChange = { viewModel.setPrayerAdhanEnabled(item.key, it) },
+                                    modifier = Modifier.testTag("adhan_switch_${item.key.lowercase()}"),
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = SanctuaryPalette.TextOnGold,
+                                        checkedTrackColor = SanctuaryPalette.Gold,
+                                        uncheckedThumbColor = SanctuaryPalette.TextSecondary,
+                                        uncheckedTrackColor = SanctuaryPalette.DeepNight,
+                                        uncheckedBorderColor = SanctuaryPalette.GoldBorder
+                                    )
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
                                 Icon(
                                     imageVector = if (isOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = if (isOpen) "Collapse" else "Expand",
                                     tint = SettingsPalette.TextSecondary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier
+                                        .padding(start = 2.dp)
+                                        .size(20.dp)
                                 )
                             }
 
@@ -824,37 +973,125 @@ fun SettingsScreen(
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    // 1-tap "Only this prayer" shortcut (e.g., Only Asr / Only Fajr)
+                                    OutlinedButton(
+                                        onClick = { viewModel.setOnlyPrayerAdhanEnabled(item.key) },
+                                        border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("adhan_only_${item.key.lowercase()}_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.NotificationsActive,
+                                            contentDescription = null,
+                                            tint = SanctuaryPalette.GoldBright,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (appLang) {
+                                                "am" -> "${item.displayName} ብቻ አዛን እንዲል ምረጥ"
+                                                "ar" -> "الأذان لـ ${item.displayName} فقط"
+                                                else -> "Ring Adhan for ${item.displayName} Only"
+                                            },
+                                            fontSize = 12.5.sp,
+                                            color = SanctuaryPalette.GoldBright,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    // Custom Exact Adhan Time Picker row
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column {
+                                        Button(
+                                            onClick = {
+                                                val parts = item.effectiveTime.split(":")
+                                                val initH = parts.getOrNull(0)?.toIntOrNull() ?: 12
+                                                val initM = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                                                android.app.TimePickerDialog(
+                                                    context,
+                                                    { _, h, m ->
+                                                        val formatted = String.format(java.util.Locale.US, "%02d:%02d", h, m)
+                                                        viewModel.setCustomPrayerTime(item.key, formatted)
+                                                    },
+                                                    initH,
+                                                    initM,
+                                                    false
+                                                ).show()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = SanctuaryPalette.Gold,
+                                                contentColor = SanctuaryPalette.TextOnGold
+                                            ),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("pick_time_${item.key.lowercase()}_button")
+                                        ) {
+                                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = when (appLang) {
-                                                    "am" -> "የአዛን ሰዓት ማስተካከያ"
-                                                    "ar" -> "تعديل وقت الأذان"
-                                                    else -> "Adhan Offset"
-                                                },
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = SettingsPalette.TextPrimary
-                                            )
-                                            Text(
-                                                text = when (appLang) {
-                                                    "am" -> "በደቂቃ"
-                                                    "ar" -> "بالدقائق"
-                                                    else -> "Minutes shift"
-                                                },
-                                                fontSize = 11.sp,
-                                                color = SettingsPalette.TextSecondary
+                                                text = if (appLang == "am") "ሰዓት ምረጥ (${item.effectiveTime})" else "Pick Time (${item.effectiveTime})",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        CompactStepper(
-                                            valueText = "${if (item.offset >= 0) "+" else ""}${item.offset}m",
-                                            onDecrement = { viewModel.setPrayerOffset(item.key, item.offset - 1) },
-                                            onIncrement = { viewModel.setPrayerOffset(item.key, item.offset + 1) }
-                                        )
+                                        if (hasCustomTime) {
+                                            OutlinedButton(
+                                                onClick = { viewModel.setCustomPrayerTime(item.key, "") },
+                                                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong),
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (appLang == "am") "አውቶ" else "Auto",
+                                                    fontSize = 12.sp,
+                                                    color = SanctuaryPalette.GoldBright
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (!hasCustomTime) {
+                                        HorizontalDivider(color = SettingsPalette.Hairline)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    text = when (appLang) {
+                                                        "am" -> "የአዛን ሰዓት ማስተካከያ"
+                                                        "ar" -> "تعديل وقت الأذان"
+                                                        else -> "Adhan Offset"
+                                                    },
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = SettingsPalette.TextPrimary
+                                                )
+                                                Text(
+                                                    text = when (appLang) {
+                                                        "am" -> "በደቂቃ"
+                                                        "ar" -> "بالدقائق"
+                                                        else -> "Minutes shift"
+                                                    },
+                                                    fontSize = 11.sp,
+                                                    color = SettingsPalette.TextSecondary
+                                                )
+                                            }
+                                            CompactStepper(
+                                                valueText = "${if (item.offset >= 0) "+" else ""}${item.offset}m",
+                                                onDecrement = { viewModel.setPrayerOffset(item.key, item.offset - 1) },
+                                                onIncrement = { viewModel.setPrayerOffset(item.key, item.offset + 1) }
+                                            )
+                                        }
                                     }
 
                                     HorizontalDivider(color = SettingsPalette.Hairline)
@@ -1131,12 +1368,20 @@ fun SettingsScreen(
             onDismiss = { showWorldLangDialog = false }
         )
     }
+
+    if (showVoiceDhikrDialog) {
+        DhikrReminderDialog(
+            viewModel = viewModel,
+            onDismiss = { showVoiceDhikrDialog = false }
+        )
+    }
 }
 
 private data class PrayerAdjustItem(
     val key: String,
     val displayName: String,
     val subLabel: String,
+    val effectiveTime: String,
     val offset: Int,
     val iqamah: Int,
     val icon: ImageVector

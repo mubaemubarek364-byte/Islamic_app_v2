@@ -44,6 +44,8 @@ fun PrayersScreen(
     val dateStr by viewModel.currentDateString.collectAsState()
     val todayLogs by viewModel.todayPrayerLogs.collectAsState()
     val prayerTimes by viewModel.prayerTimes.collectAsState()
+    val jumuahTime by viewModel.jumuahTime.collectAsState()
+    val adhanEnabledMap by viewModel.adhanEnabledMap.collectAsState()
 
     val pTimes = prayerTimes ?: PrayerTimesCalculator.PrayerTimes(
         fajr = "05:21",
@@ -54,11 +56,16 @@ fun PrayersScreen(
         isha = "19:23"
     )
 
-    val prayersList = remember { listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha") }
+    val prayersList = remember { listOf("Fajr", "Dhuhr", "Jumuah", "Asr", "Maghrib", "Isha") }
     val displayNames = remember(appLang) {
         mapOf(
             "Fajr" to IslamicTranslations.get("fajr", appLang),
             "Dhuhr" to IslamicTranslations.get("dhuhr", appLang),
+            "Jumuah" to when (appLang) {
+                "am" -> "ጁምዓ (ዓርብ)"
+                "ar" -> "الجمعة"
+                else -> "Jumu'ah (Friday)"
+            },
             "Asr" to IslamicTranslations.get("asr", appLang),
             "Maghrib" to IslamicTranslations.get("maghrib", appLang),
             "Isha" to IslamicTranslations.get("isha", appLang)
@@ -68,15 +75,17 @@ fun PrayersScreen(
         mapOf(
             "Fajr" to "الفجر",
             "Dhuhr" to "الظهر",
+            "Jumuah" to "الجمعة",
             "Asr" to "العصر",
             "Maghrib" to "المغرب",
             "Isha" to "العشاء"
         )
     }
-    val timesMap = remember(pTimes) {
+    val timesMap = remember(pTimes, jumuahTime) {
         mapOf(
             "Fajr" to pTimes.fajr,
             "Dhuhr" to pTimes.dhuhr,
+            "Jumuah" to jumuahTime,
             "Asr" to pTimes.asr,
             "Maghrib" to pTimes.maghrib,
             "Isha" to pTimes.isha
@@ -246,11 +255,19 @@ fun PrayersScreen(
                                         fontFamily = QuranArabicFontFamily
                                     )
                                 }
+                                val isAdhanOn = adhanEnabledMap[pName] != false
                                 Text(
-                                    text = timesMap[pName] ?: "--:--",
-                                    fontSize = 13.sp,
+                                    text = "${timesMap[pName] ?: "--:--"}  •  " + when {
+                                        isAdhanOn && appLang == "am" -> "አዛን በርቷል"
+                                        isAdhanOn && appLang == "ar" -> "الأذان مفعل"
+                                        isAdhanOn -> "Adhan On"
+                                        appLang == "am" -> "ዝም"
+                                        appLang == "ar" -> "صامت"
+                                        else -> "Muted"
+                                    },
+                                    fontSize = 12.sp,
                                     fontFamily = ClockMonoFontFamily,
-                                    color = SanctuaryPalette.TextSecondary
+                                    color = if (isAdhanOn) SanctuaryPalette.GoldSoft else SanctuaryPalette.TextSecondary
                                 )
                             }
 
