@@ -21,7 +21,16 @@ val AppSansFontFamily = FontFamily(
 
 val QuranArabicFontFamily = FontFamily(
     Font(R.font.amiri, FontWeight.Normal),
-    Font(R.font.amiri, FontWeight.Bold)
+    Font(R.font.amiri_bold, FontWeight.Bold)
+)
+
+/**
+ * Scheherazade New Medium & Bold — authentic printed-Mushaf stroke weight
+ * with complete Uthmani glyph coverage and native HarfBuzz U+06DD ayah markers.
+ */
+val QuranMushafFontFamily = FontFamily(
+    Font(R.font.scheherazade_medium, FontWeight.Normal),
+    Font(R.font.scheherazade_bold, FontWeight.Bold)
 )
 
 val ClockMonoFontFamily = FontFamily(

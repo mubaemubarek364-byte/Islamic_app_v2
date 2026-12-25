@@ -134,9 +134,6 @@ class MainActivity : ComponentActivity() {
                                 viewModel = viewModel,
                                 onBack = { navigateBack() }
                             )
-                            "mushaf_images" -> MushafImageReaderScreen(
-                                onBack = { navigateBack() }
-                            )
                             "quran" -> QuranScreen(
                                 viewModel = viewModel,
                                 onBack = { navigateBack() },
@@ -279,16 +276,6 @@ class MainActivity : ComponentActivity() {
 
                                             // Grid of Menu Items
                                             val menuItems = listOf(
-                                                MenuItem(
-                                                    "mushaf_images",
-                                                    when (appLang) {
-                                                        "am" -> "ምስላዊ ሙስሐፍ (604)"
-                                                        "ar" -> "مصحف المدينة (604)"
-                                                        else -> "Madinah Mushaf"
-                                                    },
-                                                    Icons.Default.AutoStories,
-                                                    "mushaf_images_menu_item"
-                                                ),
                                                 MenuItem(
                                                     "quran",
                                                     IslamicTranslations.get("quran", appLang),
