@@ -165,10 +165,10 @@ fun TasbihScreen(
                             )
                             Text(
                                 text = when {
-                                    dhikrReminderEnabled && appLang == "am" -> "በየ $dhikrIntervalMinutes ደቂቃው • $activeDhikrCount ዚክሮች"
-                                    dhikrReminderEnabled -> "Every $dhikrIntervalMinutes min • $activeDhikrCount Dhikr"
-                                    appLang == "am" -> "ሰዓትና 40 ዚክሮችን ለመምረጥ ይንኩ"
-                                    else -> "Tap to set interval & browse 40 Dhikr"
+                                    dhikrReminderEnabled && appLang == "am" -> "የሰው ድምፅ • በየ $dhikrIntervalMinutes ደቂቃ ($activeDhikrCount)"
+                                    dhikrReminderEnabled -> "Human voice • Every $dhikrIntervalMinutes min ($activeDhikrCount)"
+                                    appLang == "am" -> "40 ትክክለኛ የሰው ድምፅ ዚክሮች (ኦፍላይን)"
+                                    else -> "40 real human-voice Azkar (Offline)"
                                 },
                                 color = SanctuaryPalette.TextSecondary,
                                 fontSize = 11.5.sp
@@ -626,6 +626,7 @@ val dhikrDetailsMap = mapOf(
 )
 
 fun getDhikrDetails(name: String): DhikrDetails {
+    dhikrDetailsMap[name]?.let { return it }
     val libItem = com.example.data.DhikrLibrary.findByName(name)
     if (libItem != null) {
         return DhikrDetails(
@@ -635,7 +636,7 @@ fun getDhikrDetails(name: String): DhikrDetails {
             english = libItem.englishMeaning
         )
     }
-    return dhikrDetailsMap[name] ?: DhikrDetails(
+    return DhikrDetails(
         arabic = "ذِكْرُ اللَّهِ",
         amharicTranslit = name,
         amharicMeaning = "",

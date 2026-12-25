@@ -127,7 +127,12 @@ class MainActivity : ComponentActivity() {
                             "home" -> HomeScreen(
                                 viewModel = viewModel,
                                 onMenuClick = { showMenuSheet = true },
+                                onAzkarClick = { navigateTo("azkar", fromMenu = false) },
                                 onNavigateToSettings = { navigateTo("settings", fromMenu = false) }
+                            )
+                            "azkar" -> AzkarScreen(
+                                viewModel = viewModel,
+                                onBack = { navigateBack() }
                             )
                             "quran" -> QuranScreen(
                                 viewModel = viewModel,

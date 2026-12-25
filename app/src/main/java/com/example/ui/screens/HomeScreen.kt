@@ -69,6 +69,7 @@ private object MosqueClockColors {
 fun HomeScreen(
     viewModel: IslamicViewModel,
     onMenuClick: () -> Unit,
+    onAzkarClick: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -100,6 +101,7 @@ fun HomeScreen(
     val adhanEnabledMap by viewModel.adhanEnabledMap.collectAsState()
     val customPrayerTimes by viewModel.customPrayerTimes.collectAsState()
     val autoAdhanEnabled by viewModel.autoAdhanEnabled.collectAsState()
+    val dhikrReminderEnabled by viewModel.dhikrReminderEnabled.collectAsState()
     val context = LocalContext.current
 
     var selectedPrayerToAdjust by remember { mutableStateOf<String?>(null) }
@@ -702,68 +704,126 @@ fun HomeScreen(
                     }
                 }
 
-                // 6. BOTTOM BAR: [Menu Button]  City Label  [TEMP Yellow LED]
-                Row(
+                // 6. BOTTOM AREA: City/UTC label + Bottom Bar [Menu] [Azkar] ... [TEMP]
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(top = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(
+                    val tzText = com.example.data.WorldLocations.formatUtcOffset(timezoneOffset)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MosqueClockColors.LedBlack)
-                            .border(1.5.dp, MosqueClockColors.GoldTrim, RoundedCornerShape(8.dp))
-                            .clickable { onMenuClick() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .testTag("home_menu_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Menu",
-                            fontFamily = AppSansFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = MosqueClockColors.YellowOn
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable { onNavigateToSettings() }
-                            .padding(horizontal = 6.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = locationName.substringBefore(",").trim(),
-                            fontFamily = AppSansFontFamily,
+                            text = "${locationName.substringBefore(",").trim()}  •  $tzText",
+                            fontFamily = ClockMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = MosqueClockColors.InkBlack,
+                            fontSize = 10.5.sp,
+                            color = MosqueClockColors.MahoganyMid,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val tzText = com.example.data.WorldLocations.formatUtcOffset(timezoneOffset)
-                        Text(
-                            text = tzText,
-                            fontFamily = ClockMonoFontFamily,
-                            fontSize = 10.sp,
-                            color = MosqueClockColors.MahoganyMid
-                        )
                     }
 
+                    Spacer(modifier = Modifier.height(3.dp))
+
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MosqueClockColors.LedBlack)
-                            .border(1.2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Menu Button
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MosqueClockColors.LedBlack)
+                                .border(1.5.dp, MosqueClockColors.GoldTrim, RoundedCornerShape(8.dp))
+                                .clickable { onMenuClick() }
+                                .padding(horizontal = 13.dp, vertical = 10.dp)
+                                .testTag("home_menu_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "ምናሌ"
+                                    "ar" -> "القائمة"
+                                    else -> "Menu"
+                                },
+                                fontFamily = AppSansFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = MosqueClockColors.YellowOn,
+                                maxLines = 1
+                            )
+                        }
+
+                        // Standalone Azkar Reminder Button (outside Menu/Tasbih!)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MosqueClockColors.LedBlack)
+                                .border(
+                                    1.5.dp,
+                                    if (dhikrReminderEnabled) MosqueClockColors.GreenOn else MosqueClockColors.GoldTrim,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .clickable { onAzkarClick() }
+                                .padding(horizontal = 11.dp, vertical = 10.dp)
+                                .testTag("home_azkar_button")
+                        ) {
+                            Icon(
+                                imageVector = if (dhikrReminderEnabled) {
+                                    Icons.Default.NotificationsActive
+                                } else {
+                                    Icons.Default.NotificationsOff
+                                },
+                                contentDescription = "Azkar Reminders",
+                                tint = if (dhikrReminderEnabled) MosqueClockColors.GreenOn else MosqueClockColors.YellowOn,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> "አስታዋሽ"
+                                    "ar" -> "الأذكار"
+                                    else -> "Azkar"
+                                },
+                                fontFamily = AppSansFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = if (dhikrReminderEnabled) MosqueClockColors.GreenOn else MosqueClockColors.YellowOn,
+                                maxLines = 1
+                            )
+                            if (dhikrReminderEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MosqueClockColors.GreenOn)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MosqueClockColors.LedBlack)
+                                .border(1.2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(end = 5.dp)
@@ -797,6 +857,7 @@ fun HomeScreen(
                             color = MosqueClockColors.YellowOn,
                             modifier = Modifier.padding(start = 2.dp)
                         )
+                    }
                     }
                 }
             }

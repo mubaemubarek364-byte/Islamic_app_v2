@@ -7,8 +7,12 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
@@ -18,14 +22,19 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.example.MainActivity
 import com.example.data.DhikrItem
 import com.example.data.DhikrLibrary
-import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * Plays authentic human-voice Arabic Hisn al-Muslim Azkar MP3 recordings
+ * bundled offline in assets/dhikr/ — zero robotic TTS.
+ */
 class DhikrVoiceService : Service() {
 
     companion object {
@@ -35,8 +44,16 @@ class DhikrVoiceService : Service() {
         const val EXTRA_DHIKR_ID = "extra_dhikr_id"
         const val EXTRA_IS_PREVIEW = "extra_is_preview"
 
-        private const val CHANNEL_ID = "dhikr_voice_reminder_v1"
+        private const val CHANNEL_ID = "dhikr_voice_reminder_v2"
         private const val NOTIFICATION_ID = 7802
+        private const val SAFETY_TIMEOUT_MS = 300_000L // 5 min (covers 90s recitation x 3)
+        private const val REPEAT_GAP_MS = 700L
+
+        private val _playingDhikrId = MutableStateFlow<Int?>(null)
+        val playingDhikrId: StateFlow<Int?> = _playingDhikrId.asStateFlow()
+
+        private val _isPlaying = MutableStateFlow(false)
+        val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
         fun speakSingle(context: Context, dhikrId: Int? = null, isPreview: Boolean = true) {
             val intent = Intent(context, DhikrVoiceService::class.java).apply {
@@ -56,6 +73,8 @@ class DhikrVoiceService : Service() {
         }
 
         fun stop(context: Context) {
+            _playingDhikrId.value = null
+            _isPlaying.value = false
             try {
                 context.stopService(Intent(context, DhikrVoiceService::class.java))
             } catch (_: Exception) {
@@ -63,11 +82,17 @@ class DhikrVoiceService : Service() {
         }
     }
 
-    private var tts: TextToSpeech? = null
+    private var mediaPlayer: MediaPlayer? = null
+    private var currentAfd: AssetFileDescriptor? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var autoStopRunnable: Runnable? = null
-    private var remainingUtterances = 0
+    private var pendingReplayRunnable: Runnable? = null
+    private var pendingStartRunnable: Runnable? = null
+    private var remainingRepeats = 0
+    private var currentItem: DhikrItem? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -86,21 +111,154 @@ class DhikrVoiceService : Service() {
         }
 
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(item))
+        val notification = buildNotification(item)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
 
         acquireWakeLock()
         if (!isPreview) {
             gentleChimeAndVibrate()
         }
 
-        speakDhikrItem(item, isPreview)
+        val prefs = getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+        val repeatCount = if (isPreview) {
+            1
+        } else {
+            prefs.getInt(DhikrReminderScheduler.KEY_REPEAT_COUNT, 1).coerceIn(1, 3)
+        }
+
+        currentItem = item
+        remainingRepeats = repeatCount
+        _playingDhikrId.value = item.id
+        _isPlaying.value = true
+
+        pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingReplayRunnable?.let { mainHandler.removeCallbacks(it) }
+        releasePlayer()
+
+        val startDelayMs = if (isPreview) 50L else 380L
+        pendingStartRunnable = Runnable {
+            playAssetOnce(item)
+        }.also {
+            mainHandler.postDelayed(it, startDelayMs)
+        }
 
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
         autoStopRunnable = Runnable { stopAndFinish() }.also {
-            mainHandler.postDelayed(it, 60_000L)
+            mainHandler.postDelayed(it, SAFETY_TIMEOUT_MS)
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun requestFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audioManager = am
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener { /* let alarm recitation finish smoothly */ }
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_ALARM,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonFocus() {
+        try {
+            val am = audioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+        }
+        audioFocusRequest = null
+    }
+
+    private fun playAssetOnce(item: DhikrItem) {
+        releasePlayer()
+        requestFocus()
+        try {
+            val afd = assets.openFd(item.assetPath)
+            currentAfd = afd
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                isLooping = false
+                setVolume(1.0f, 1.0f)
+                setOnPreparedListener { mp ->
+                    try {
+                        _playingDhikrId.value = item.id
+                        _isPlaying.value = true
+                        mp.start()
+                    } catch (_: Exception) {
+                        stopAndFinish()
+                    }
+                }
+                setOnCompletionListener {
+                    remainingRepeats--
+                    if (remainingRepeats > 0 && currentItem != null) {
+                        val replayItem = currentItem!!
+                        releasePlayer()
+                        pendingReplayRunnable?.let { mainHandler.removeCallbacks(it) }
+                        pendingReplayRunnable = Runnable {
+                            playAssetOnce(replayItem)
+                        }.also {
+                            mainHandler.postDelayed(it, REPEAT_GAP_MS)
+                        }
+                    } else {
+                        stopAndFinish()
+                    }
+                }
+                setOnErrorListener { _, _, _ ->
+                    stopAndFinish()
+                    true
+                }
+                prepareAsync()
+            }
+            mediaPlayer = player
+        } catch (e: Exception) {
+            e.printStackTrace()
+            stopAndFinish()
+        }
     }
 
     private fun createNotificationChannel() {
@@ -111,7 +269,7 @@ class DhikrVoiceService : Service() {
                 "Voice Dhikr Reminders",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Periodic spoken Dhikr reminders"
+                description = "Authentic human-voice offline Arabic Azkar reminders"
                 setSound(null, null)
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -126,7 +284,7 @@ class DhikrVoiceService : Service() {
 
         val title = when (appLang) {
             "am" -> "የዚክር ማስታወሻ • ${item.amharicTranslit}"
-            "ar" -> "تذكير بالذكر"
+            "ar" -> "تذكير بالذكر • صوت بشري"
             else -> "Dhikr Reminder • ${item.latin}"
         }
         val body = when (appLang) {
@@ -173,7 +331,7 @@ class DhikrVoiceService : Service() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(openPi)
             .addAction(
@@ -206,142 +364,73 @@ class DhikrVoiceService : Service() {
                 getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE))
+                vibrator.vibrate(VibrationEffect.createOneShot(220, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
                 @Suppress("DEPRECATION")
-                vibrator.vibrate(250)
+                vibrator.vibrate(220)
             }
         } catch (_: Exception) {
         }
         try {
-            val toneGen = ToneGenerator(AudioManager.STREAM_ALARM, 65)
-            toneGen.startTone(ToneGenerator.TONE_PROP_BEEP, 160)
+            val toneGen = ToneGenerator(AudioManager.STREAM_ALARM, 55)
+            toneGen.startTone(ToneGenerator.TONE_PROP_BEEP, 130)
             mainHandler.postDelayed({
                 try {
                     toneGen.release()
                 } catch (_: Exception) {
                 }
-            }, 300L)
+            }, 250L)
         } catch (_: Exception) {
-        }
-    }
-
-    private fun speakDhikrItem(item: DhikrItem, isPreview: Boolean) {
-        releaseTts()
-        val prefs = getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
-        val voiceLang = prefs.getString(DhikrReminderScheduler.KEY_VOICE_LANG, "ar") ?: "ar"
-        val repeatCount = if (isPreview) 1 else prefs.getInt(DhikrReminderScheduler.KEY_REPEAT_COUNT, 1).coerceIn(1, 3)
-
-        mainHandler.post {
-            tts = TextToSpeech(this) { status ->
-                if (status != TextToSpeech.SUCCESS) {
-                    mainHandler.postDelayed({ stopAndFinish() }, 1500L)
-                    return@TextToSpeech
-                }
-                val engine = tts ?: return@TextToSpeech
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-                engine.setAudioAttributes(attrs)
-                engine.setSpeechRate(0.88f)
-                engine.setPitch(1.0f)
-
-                val arabicLocale = Locale("ar")
-                val arabicCheck = engine.isLanguageAvailable(arabicLocale)
-                val hasArabic = arabicCheck == TextToSpeech.LANG_AVAILABLE ||
-                        arabicCheck == TextToSpeech.LANG_COUNTRY_AVAILABLE ||
-                        arabicCheck == TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE
-
-                val segments = mutableListOf<Pair<Locale, String>>()
-                for (i in 1..repeatCount) {
-                    when (voiceLang) {
-                        "en" -> segments.add(Locale.US to "${item.latin}. ${item.englishMeaning}")
-                        "both" -> {
-                            if (hasArabic) {
-                                segments.add(arabicLocale to item.arabic)
-                            } else {
-                                segments.add(Locale.US to item.latin)
-                            }
-                            segments.add(Locale.US to item.englishMeaning)
-                        }
-                        else -> { // "ar" default, gracefully falls back to spoken transliteration if no Arabic voice pack
-                            if (hasArabic) {
-                                segments.add(arabicLocale to item.arabic)
-                            } else {
-                                segments.add(Locale.US to item.latin)
-                            }
-                        }
-                    }
-                }
-
-                remainingUtterances = segments.size
-                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        remainingUtterances--
-                        if (remainingUtterances <= 0) {
-                            mainHandler.post { stopAndFinish() }
-                        }
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        remainingUtterances--
-                        if (remainingUtterances <= 0) {
-                            mainHandler.post { stopAndFinish() }
-                        }
-                    }
-                })
-
-                val delayStartMs = if (isPreview) 100L else 420L
-                mainHandler.postDelayed({
-                    try {
-                        val activeEngine = tts ?: return@postDelayed
-                        segments.forEachIndexed { idx, (locale, text) ->
-                            activeEngine.language = locale
-                            val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                            if (idx > 0) {
-                                activeEngine.playSilentUtterance(550L, TextToSpeech.QUEUE_ADD, "pause_$idx")
-                            }
-                            activeEngine.speak(text, mode, null, "dhikr_utt_$idx")
-                        }
-                    } catch (_: Exception) {
-                        stopAndFinish()
-                    }
-                }, delayStartMs)
-            }
         }
     }
 
     private fun acquireWakeLock() {
         try {
+            if (wakeLock?.isHeld == true) return
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "IslamicApp:DhikrVoiceWakeLock"
             ).apply {
-                acquire(65_000L)
+                acquire(SAFETY_TIMEOUT_MS + 10_000L)
             }
         } catch (_: Exception) {
         }
     }
 
-    private fun releaseTts() {
+    private fun releasePlayer() {
         try {
-            tts?.stop()
+            mediaPlayer?.setOnCompletionListener(null)
+            mediaPlayer?.setOnPreparedListener(null)
+            mediaPlayer?.setOnErrorListener(null)
+            if (mediaPlayer?.isPlaying == true) {
+                mediaPlayer?.stop()
+            }
         } catch (_: Exception) {
         }
         try {
-            tts?.shutdown()
+            mediaPlayer?.reset()
+            mediaPlayer?.release()
         } catch (_: Exception) {
         }
-        tts = null
+        mediaPlayer = null
+        try {
+            currentAfd?.close()
+        } catch (_: Exception) {
+        }
+        currentAfd = null
     }
 
     private fun stopAndFinish() {
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
-        releaseTts()
+        pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingReplayRunnable?.let { mainHandler.removeCallbacks(it) }
+        currentItem = null
+        remainingRepeats = 0
+        _playingDhikrId.value = null
+        _isPlaying.value = false
+        releasePlayer()
+        abandonFocus()
         try {
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()
@@ -359,7 +448,14 @@ class DhikrVoiceService : Service() {
 
     override fun onDestroy() {
         autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
-        releaseTts()
+        pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingReplayRunnable?.let { mainHandler.removeCallbacks(it) }
+        currentItem = null
+        remainingRepeats = 0
+        _playingDhikrId.value = null
+        _isPlaying.value = false
+        releasePlayer()
+        abandonFocus()
         try {
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()

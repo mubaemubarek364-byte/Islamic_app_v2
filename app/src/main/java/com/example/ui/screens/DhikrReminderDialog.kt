@@ -89,12 +89,12 @@ fun DhikrReminderDialog(
                         )
                         Text(
                             text = when (appLang) {
-                                "am" -> if (enabled) "በየ $intervalMinutes ደቂቃው • $activeCount ዚክሮች" else "ጠፍቷል • 40 ዚክሮች"
-                                "ar" -> if (enabled) "كل $intervalMinutes دقيقة • $activeCount ذكر" else "متوقف • 40 ذكر"
-                                else -> if (enabled) "Every $intervalMinutes min • $activeCount Dhikr" else "Off • 40 Dhikr ready"
+                                "am" -> if (enabled) "ትክክለኛ የሰው ድምፅ • በየ $intervalMinutes ደቂቃ ($activeCount)" else "ትክክለኛ የሰው ድምፅ (ኦፍላይን) • 40 ዚክሮች"
+                                "ar" -> if (enabled) "صوت بشري حقيقي • كل $intervalMinutes دقيقة ($activeCount)" else "صوت بشري بدون إنترنت • 40 ذكر"
+                                else -> if (enabled) "Real human voice • Every $intervalMinutes min ($activeCount)" else "Real human voice (Offline) • 40 Azkar"
                             },
                             color = SanctuaryPalette.TextSecondary,
-                            fontSize = 12.sp
+                            fontSize = 11.5.sp
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -356,7 +356,7 @@ private fun ColumnScope.ScheduleAndVoiceTab(
             }
         }
 
-        // Voice Language & Repeat Count
+        // Authentic Human Voice Info & Repeat Count
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -369,34 +369,52 @@ private fun ColumnScope.ScheduleAndVoiceTab(
                 ) {
                     Text(
                         text = when (appLang) {
-                            "am" -> "የድምፅ ቋንቋ እና ድግግሞሽ"
-                            "ar" -> "لغة الصوت والتكرار"
-                            else -> "Voice Language & Repeats"
+                            "am" -> "ትክክለኛ የሰው ድምፅ እና ድግግሞሽ"
+                            "ar" -> "الصوت البشري الحقيقي والتكرار"
+                            else -> "Real Human Voice & Repeats"
                         },
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = SanctuaryPalette.GoldBright
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = SanctuaryPalette.EmeraldMid,
+                        border = BorderStroke(0.8.dp, SanctuaryPalette.GoldBorderStrong),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        val langOpts = listOf("ar" to "العربية", "en" to "English", "both" to if (appLang == "am") "ሁለቱም" else "Both")
-                        langOpts.forEach { (code, label) ->
-                            FilterChip(
-                                selected = voiceLang == code,
-                                onClick = { onSelectVoiceLang(code) },
-                                label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SanctuaryPalette.Gold,
-                                    selectedLabelColor = SanctuaryPalette.TextOnGold,
-                                    containerColor = SanctuaryPalette.DeepNight,
-                                    labelColor = SanctuaryPalette.TextPrimary
-                                )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Verified,
+                                contentDescription = null,
+                                tint = SanctuaryPalette.GoldBright,
+                                modifier = Modifier.size(20.dp)
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "40 እውነተኛ የአረብኛ ዚክሮች (ሂስኑል ሙስሊም)"
+                                        "ar" -> "40 ذكراً بصوت بشري حقيقي (حصن المسلم)"
+                                        else -> "40 Real Arabic Recordings (Hisn al-Muslim)"
+                                    },
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SanctuaryPalette.GoldSoft
+                                )
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "100% ኦፍላይን • ያለ ኢንተርኔት እና ያለ AI ድምፅ"
+                                        "ar" -> "100% بدون إنترنت • تلاوة حقيقية بدون ذكاء اصطناعي"
+                                        else -> "100% offline • Zero robotic/AI voice"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = SanctuaryPalette.TextSecondary
+                                )
+                            }
                         }
                     }
                     Row(
@@ -703,6 +721,30 @@ private fun ColumnScope.DhikrLibraryTab(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = SanctuaryPalette.EmeraldMid
+                                ) {
+                                    Text(
+                                        text = item.category,
+                                        color = SanctuaryPalette.GoldBright,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${item.durationSec}s • ${if (appLang == "am") "የሰው ድምፅ" else "Human"}",
+                                    color = SanctuaryPalette.TextSecondary,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
                         }
                         IconButton(
                             onClick = { onPlaySingle(item) },

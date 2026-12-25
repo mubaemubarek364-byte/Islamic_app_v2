@@ -720,11 +720,11 @@ fun SettingsScreen(
                                 else -> "Voice Dhikr Reminder (40)"
                             },
                             subtitle = when {
-                                dhikrReminderEnabled && appLang == "am" -> "በርቷል • በየ $dhikrIntervalMinutes ደቂቃው ($activeDhikrCount ዚክሮች)"
-                                dhikrReminderEnabled && appLang == "ar" -> "مفعل • كل $dhikrIntervalMinutes دقيقة ($activeDhikrCount)"
-                                dhikrReminderEnabled -> "Active • Every $dhikrIntervalMinutes min ($activeDhikrCount Dhikr)"
-                                appLang == "am" -> "ጠፍቷል • ሰዓትና 40 ዚክሮችን ያስተካክሉ"
-                                else -> "Off • Set interval & choose from 40 Dhikr"
+                                dhikrReminderEnabled && appLang == "am" -> "የሰው ድምፅ • በየ $dhikrIntervalMinutes ደቂቃ ($activeDhikrCount ዚክሮች)"
+                                dhikrReminderEnabled && appLang == "ar" -> "صوت بشري • كل $dhikrIntervalMinutes دقيقة ($activeDhikrCount)"
+                                dhikrReminderEnabled -> "Human voice • Every $dhikrIntervalMinutes min ($activeDhikrCount Azkar)"
+                                appLang == "am" -> "ጠፍቷል • 40 ትክክለኛ የሰው ድምፅ ዚክሮች (ኦፍላይን)"
+                                else -> "Off • 40 real human-voice Azkar (Offline)"
                             },
                             trailingIcon = Icons.Default.ChevronRight,
                             onClick = { showVoiceDhikrDialog = true }
