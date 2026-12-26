@@ -32,15 +32,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.IslamicViewModel
 import com.example.ui.screens.*
@@ -274,112 +280,138 @@ class MainActivity : ComponentActivity() {
                                             HorizontalDivider(color = com.example.ui.theme.SanctuaryPalette.Hairline)
                                             Spacer(modifier = Modifier.height(16.dp))
 
-                                            // Grid of Menu Items
+                                            // Colorful 3D Islamic Menu Grid (no dot or Wi-Fi icons!)
                                             val menuItems = listOf(
                                                 MenuItem(
-                                                    "quran",
-                                                    IslamicTranslations.get("quran", appLang),
-                                                    Icons.Default.Book,
-                                                    "quran_menu_item"
+                                                    id = "quran",
+                                                    label = IslamicTranslations.get("quran", appLang),
+                                                    iconRes = R.drawable.ic_menu_quran,
+                                                    accentColor = Color(0xFF15A07C),
+                                                    testTag = "quran_menu_item"
                                                 ),
                                                 MenuItem(
-                                                    "quran_translation",
-                                                    IslamicTranslations.get("quran_read", appLang),
-                                                    Icons.Default.Translate,
-                                                    "quran_translation_menu_item"
+                                                    id = "quran_translation",
+                                                    label = IslamicTranslations.get("quran_read", appLang),
+                                                    iconRes = R.drawable.ic_menu_translation,
+                                                    accentColor = Color(0xFF2D85F0),
+                                                    testTag = "quran_translation_menu_item"
                                                 ),
                                                 MenuItem(
-                                                    "quran_audio",
-                                                    IslamicTranslations.get("quran_audio", appLang),
-                                                    Icons.Default.Audiotrack,
-                                                    "quran_audio_menu_item"
+                                                    id = "quran_audio",
+                                                    label = IslamicTranslations.get("quran_audio", appLang),
+                                                    iconRes = R.drawable.ic_menu_quran_audio,
+                                                    accentColor = Color(0xFF19B5A8),
+                                                    testTag = "quran_audio_menu_item"
                                                 ),
                                                 MenuItem(
-                                                    "duas",
-                                                    IslamicTranslations.get("duas", appLang),
-                                                    Icons.Default.MenuBook,
-                                                    "duas_menu_item"
+                                                    id = "duas",
+                                                    label = IslamicTranslations.get("duas", appLang),
+                                                    iconRes = R.drawable.ic_menu_duas,
+                                                    accentColor = Color(0xFFE07A5F),
+                                                    testTag = "duas_menu_item"
                                                 ),
                                                 MenuItem(
-                                                    "qibla",
-                                                    IslamicTranslations.get("qibla", appLang),
-                                                    Icons.Default.CompassCalibration,
-                                                    "qibla_menu_item"
+                                                    id = "qibla",
+                                                    label = IslamicTranslations.get("qibla", appLang),
+                                                    iconRes = R.drawable.ic_menu_qibla,
+                                                    accentColor = Color(0xFFD94A56),
+                                                    testTag = "qibla_menu_item"
                                                 ),
                                                 MenuItem(
-                                                    "tasbih",
-                                                    IslamicTranslations.get("tasbih", appLang),
-                                                    Icons.Default.FiberManualRecord,
-                                                    "tasbih_menu_item"
+                                                    id = "tasbih",
+                                                    label = IslamicTranslations.get("tasbih", appLang),
+                                                    iconRes = R.drawable.ic_menu_tasbih,
+                                                    accentColor = Color(0xFFE09132),
+                                                    testTag = "tasbih_menu_item"
                                                 ),
                                                 MenuItem(
-                                                    "prayers",
-                                                    IslamicTranslations.get("prayer_tracker", appLang),
-                                                    Icons.Default.DoneAll,
-                                                    "prayers_menu_item"
+                                                    id = "prayers",
+                                                    label = IslamicTranslations.get("prayer_tracker", appLang),
+                                                    iconRes = R.drawable.ic_menu_prayers,
+                                                    accentColor = Color(0xFF1DA8B8),
+                                                    testTag = "prayers_menu_item"
                                                 ),
                                                 MenuItem(
-                                                    "settings",
-                                                    IslamicTranslations.get("settings", appLang),
-                                                    Icons.Default.Settings,
-                                                    "settings_menu_item"
+                                                    id = "settings",
+                                                    label = IslamicTranslations.get("settings", appLang),
+                                                    iconRes = R.drawable.ic_menu_settings,
+                                                    accentColor = Color(0xFF9C7A3C),
+                                                    testTag = "settings_menu_item"
                                                 )
                                             )
 
-                                            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 menuItems.chunked(2).forEach { rowItems ->
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                     ) {
                                                         rowItems.forEach { item ->
                                                             Surface(
                                                                 modifier = Modifier
                                                                     .weight(1f)
-                                                                    .heightIn(min = 90.dp)
+                                                                    .heightIn(min = 112.dp)
                                                                     .clickable {
                                                                         navigateTo(item.id, fromMenu = true)
                                                                     }
                                                                     .testTag(item.testTag),
-                                                                shape = RoundedCornerShape(18.dp),
-                                                                color = com.example.ui.theme.SanctuaryPalette.Surface,
-                                                                border = BorderStroke(1.dp, com.example.ui.theme.SanctuaryPalette.GoldBorder)
+                                                                shape = RoundedCornerShape(20.dp),
+                                                                color = item.accentColor.copy(alpha = 0.14f),
+                                                                border = BorderStroke(
+                                                                    width = 1.2.dp,
+                                                                    brush = Brush.verticalGradient(
+                                                                        listOf(
+                                                                            item.accentColor.copy(alpha = 0.85f),
+                                                                            com.example.ui.theme.SanctuaryPalette.Gold.copy(alpha = 0.55f)
+                                                                        )
+                                                                    )
+                                                                )
                                                             ) {
                                                                 Column(
                                                                     modifier = Modifier
                                                                         .fillMaxWidth()
-                                                                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                                                                        .padding(horizontal = 10.dp, vertical = 12.dp),
                                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                                     verticalArrangement = Arrangement.Center
                                                                 ) {
                                                                     Box(
                                                                         modifier = Modifier
-                                                                            .size(44.dp)
-                                                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                                                            .background(com.example.ui.theme.SanctuaryPalette.GoldSubtleBg)
+                                                                            .size(64.dp)
+                                                                            .clip(RoundedCornerShape(16.dp))
                                                                             .border(
-                                                                                1.dp,
-                                                                                com.example.ui.theme.SanctuaryPalette.Gold.copy(alpha = 0.45f),
-                                                                                androidx.compose.foundation.shape.CircleShape
+                                                                                width = 1.5.dp,
+                                                                                color = com.example.ui.theme.SanctuaryPalette.GoldBright.copy(alpha = 0.7f),
+                                                                                shape = RoundedCornerShape(16.dp)
                                                                             ),
                                                                         contentAlignment = Alignment.Center
                                                                     ) {
-                                                                        Icon(
-                                                                            imageVector = item.icon,
+                                                                        AsyncImage(
+                                                                            model = item.iconRes,
                                                                             contentDescription = item.label,
-                                                                            tint = com.example.ui.theme.SanctuaryPalette.GoldBright,
-                                                                            modifier = Modifier.size(22.dp)
+                                                                            placeholder = if (LocalInspectionMode.current) painterResource(item.iconRes) else null,
+                                                                            contentScale = ContentScale.Crop,
+                                                                            modifier = Modifier
+                                                                                .fillMaxSize()
+                                                                                .clip(RoundedCornerShape(16.dp))
                                                                         )
                                                                     }
-                                                                    Spacer(modifier = Modifier.height(9.dp))
-                                                                    Text(
-                                                                        text = item.label,
-                                                                        color = com.example.ui.theme.SanctuaryPalette.TextPrimary,
-                                                                        fontSize = 13.sp,
-                                                                        fontWeight = FontWeight.SemiBold,
-                                                                        textAlign = TextAlign.Center,
-                                                                        maxLines = 2
-                                                                    )
+                                                                    Spacer(modifier = Modifier.height(8.dp))
+                                                                    Surface(
+                                                                        shape = RoundedCornerShape(20.dp),
+                                                                        color = Color(0xFFFFF4DC).copy(alpha = 0.96f),
+                                                                        border = BorderStroke(1.dp, item.accentColor.copy(alpha = 0.75f))
+                                                                    ) {
+                                                                        Text(
+                                                                            text = item.label,
+                                                                            color = Color(0xFF1F160C),
+                                                                            fontSize = 12.sp,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            textAlign = TextAlign.Center,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis,
+                                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                                        )
+                                                                    }
                                                                 }
                                                             }
                                                         }
@@ -482,7 +514,8 @@ class MainActivity : ComponentActivity() {
     data class MenuItem(
         val id: String,
         val label: String,
-        val icon: ImageVector,
+        val iconRes: Int,
+        val accentColor: Color,
         val testTag: String
     )
 }

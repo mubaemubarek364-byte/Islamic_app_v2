@@ -31,8 +31,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.border
+import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import com.example.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -424,7 +430,7 @@ fun SettingsScreen(
 
                         // Calculation method row
                         SettingsRowItem(
-                            icon = Icons.Default.CompassCalibration,
+                            icon = Icons.Default.Explore,
                             title = IslamicTranslations.get("calc_method", appLang),
                             subtitle = currentMethod.name,
                             trailingIcon = Icons.Default.ChevronRight,
@@ -1423,19 +1429,55 @@ private fun SectionDivider() {
 
 @Composable
 private fun IconBadge(icon: ImageVector, tint: Color = SanctuaryPalette.GoldBright) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(SanctuaryPalette.GoldSubtleBg),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
+    val iconRes: Int? = when (icon) {
+        Icons.Default.Language, Icons.Default.Translate -> R.drawable.ic_menu_translation
+        Icons.Default.LocationOn -> R.drawable.ic_set_location
+        Icons.Default.Explore -> R.drawable.ic_menu_qibla
+        Icons.Default.Schedule, Icons.Default.AlarmOn -> R.drawable.ic_set_clock
+        Icons.Default.NotificationsActive, Icons.Default.VolumeUp -> R.drawable.ic_set_adhan
+        Icons.Default.RecordVoiceOver -> R.drawable.ic_menu_quran_audio
+        Icons.Default.Mosque -> R.drawable.ic_menu_prayers
+        Icons.Default.Share -> R.drawable.ic_set_share
+        Icons.Default.Settings -> R.drawable.ic_menu_settings
+        else -> null
+    }
+    if (iconRes != null) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .border(
+                    width = 1.dp,
+                    color = SanctuaryPalette.GoldBright.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(12.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            AsyncImage(
+                model = iconRes,
+                contentDescription = null,
+                placeholder = if (LocalInspectionMode.current) painterResource(iconRes) else null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(SanctuaryPalette.GoldSubtleBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 

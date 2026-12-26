@@ -1,5 +1,25 @@
 package com.example.ui.screens
 
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
+import android.graphics.Typeface
+import android.graphics.text.LineBreaker
+import android.os.Build
+import android.text.Layout
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.ReplacementSpan
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.TextView
+import androidx.core.content.res.ResourcesCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -17,8 +37,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,8 +64,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -58,6 +75,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import kotlin.math.sqrt
@@ -799,10 +817,16 @@ private fun MushafFlow(
                                         val viewportWidthDp = maxWidth
                                         val viewportHeightDp = maxHeight
                                         val viewportHeightPx = with(density) { viewportHeightDp.toPx() }
-                                        val pagePadH = 8.dp
-                                        val pagePadV = if (pageNum == 1) 18.dp else 6.dp
+                                        val pagePadH = 6.dp
+                                        val pagePadV = if (pageNum == 1) 14.dp else 6.dp
                                         val contentWidthDp = (viewportWidthDp - pagePadH * 2).coerceAtLeast(180.dp)
                                         val bannerHeightDp = contentWidthDp / (1324f / 220f)
+                                        val mushafTypeface = remember(context) {
+                                            ResourcesCompat.getFont(context, R.font.scheherazade_medium) ?: Typeface.DEFAULT
+                                        }
+                                        val boldArabicTypeface = remember(context) {
+                                            ResourcesCompat.getFont(context, R.font.amiri_bold) ?: Typeface.DEFAULT_BOLD
+                                        }
 
                                         val bannerCount = blocks.count { (sNum, ayahs) ->
                                             ayahs.firstOrNull()?.ayahNumber == 1 &&
@@ -822,22 +846,21 @@ private fun MushafFlow(
                                                 36.dp * bismillahCount -
                                                 ((blocks.size - 1).coerceAtLeast(0) * 6).dp
                                                 ).value.coerceAtLeast(120f)
-                                            val effectiveChars = (baseCharCount + totalAyahCount * 4.0f).coerceAtLeast(120f)
-                                            val rawEstimate = sqrt(availH * contentWidthDp.value / (0.64f * effectiveChars)) * 0.94f
-                                            rawEstimate.coerceIn(15.5f, if (pageNum <= 2) 26f else 23.5f)
+                                            val effectiveChars = (baseCharCount + totalAyahCount * 4.4f).coerceAtLeast(120f)
+                                            val rawEstimate = sqrt(availH * contentWidthDp.value / (0.64f * effectiveChars)) * 0.93f
+                                            rawEstimate.coerceIn(15.5f, if (pageNum <= 2) 23.5f else 23.5f)
                                         }
 
                                         var autoFitScale by remember(pageNum, initialFontSp) { mutableFloatStateOf(1f) }
-                                        val bodyFontSp = (initialFontSp * autoFitScale).coerceIn(14.5f, 26f)
-                                        val bodyLineSp = (bodyFontSp * if (pageNum == 1) 1.82f else 1.66f)
-                                        val bismillahFontSp = (bodyFontSp * 1.06f).coerceIn(18f, 27f)
+                                        val bodyFontSp = (initialFontSp * autoFitScale).coerceIn(14.5f, 24f)
+                                        val bismillahFontSp = (bodyFontSp * 1.06f).coerceIn(18f, 26f)
                                         val scrollState = rememberScrollState(0)
 
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .verticalScroll(scrollState),
-                                            verticalArrangement = if (pageNum <= 2) Arrangement.Center else Arrangement.Top
+                                            verticalArrangement = Arrangement.Top
                                         ) {
                                             Column(
                                                 modifier = Modifier
@@ -861,15 +884,17 @@ private fun MushafFlow(
                                                         ClassicalSurahBanner(surah = sMeta)
                                                         if (sNum != 1 && sNum != 9) {
                                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                                                Text(
+                                                                BasicText(
                                                                     text = formatColoredQuranText("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"),
-                                                                    fontFamily = QuranMushafFontFamily,
-                                                                    fontSize = bismillahFontSp.sp,
-                                                                    lineHeight = (bismillahFontSp * 1.48f).sp,
-                                                                    letterSpacing = 0.sp,
-                                                                    fontWeight = FontWeight.Normal,
-                                                                    color = MushafColors.ArabicInk,
-                                                                    textAlign = TextAlign.Center,
+                                                                    style = TextStyle(
+                                                                        fontFamily = QuranMushafFontFamily,
+                                                                        fontSize = bismillahFontSp.sp,
+                                                                        lineHeight = (bismillahFontSp * 1.48f).sp,
+                                                                        letterSpacing = 0.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = MushafColors.ArabicInk,
+                                                                        textAlign = TextAlign.Center
+                                                                    ),
                                                                     modifier = Modifier
                                                                         .fillMaxWidth()
                                                                         .padding(top = 2.dp, bottom = 2.dp)
@@ -878,62 +903,113 @@ private fun MushafFlow(
                                                         }
                                                     }
 
-                                                    // Rich dark-espresso scalloped Ayah rosettes placed inline with rigid placeholders.
-                                                    // Using TextAlign.Start / Center (never Justify) prevents RTL overlap on all devices.
-                                                    val rosetteSizeSp = (bodyFontSp * 1.24f)
-                                                    val inlineContentMap = remember(sNum, ayahs, bodyFontSp) {
-                                                        ayahs.associate { a ->
-                                                            val key = "ayah_${sNum}_${a.ayahNumber}"
-                                                            val widthMult = if (a.ayahNumber >= 100) 1.38f else 1.26f
-                                                            key to InlineTextContent(
-                                                                Placeholder(
-                                                                    width = (bodyFontSp * widthMult).sp,
-                                                                    height = rosetteSizeSp.sp,
-                                                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                                                    // True native Android edge-to-edge RTL inter-word justification
+                                                    // with StaticLayout optimization so EVERY line (including the very
+                                                    // last line!) fills cleanly edge-to-edge without orphan half-lines.
+                                                    val densityPx = density.density
+                                                    val scaledDensityPx = density.fontScale * densityPx
+                                                    val blockCharShare = remember(sNum, ayahs, baseCharCount) {
+                                                        val c = ayahs.sumOf { stripDiacritics(it.textArabic).length }.coerceAtLeast(1)
+                                                        c.toFloat() / baseCharCount.coerceAtLeast(1).toFloat()
+                                                    }
+                                                    val widthPx = with(density) { contentWidthDp.roundToPx() }.coerceAtLeast(120)
+                                                    val totalAvailBodyPx = with(density) {
+                                                        (viewportHeightDp - pagePadV * 2 -
+                                                            (bannerHeightDp + 4.dp) * bannerCount -
+                                                            38.dp * bismillahCount -
+                                                            ((blocks.size - 1).coerceAtLeast(0) * 6).dp
+                                                            ).coerceAtLeast(120.dp).toPx()
+                                                    }
+                                                    val blockMaxHeightPx = (totalAvailBodyPx * blockCharShare).coerceAtLeast(80f)
+                                                    val targetLineCount = when {
+                                                        blocks.size == 1 && bannerCount == 0 -> 15
+                                                        blocks.size == 1 && bannerCount == 1 && bismillahCount == 1 -> 13
+                                                        else -> null
+                                                    }
+                                                    val lineSpacingMult = if (pageNum == 1) 1.06f else 0.96f
+
+                                                    val fitResult = remember(
+                                                        sNum, ayahs, widthPx, blockMaxHeightPx, bodyFontSp, densityPx, scaledDensityPx, centerAlignSurah
+                                                    ) {
+                                                        if (centerAlignSurah) {
+                                                            MushafFitResult(
+                                                                fontSp = bodyFontSp,
+                                                                spannable = buildMushafSpannable(
+                                                                    surahNumber = sNum,
+                                                                    ayahs = ayahs,
+                                                                    bodyFontPx = bodyFontSp * scaledDensityPx,
+                                                                    density = densityPx,
+                                                                    numeralTypeface = boldArabicTypeface,
+                                                                    forceJustifyLastLine = false
                                                                 )
-                                                            ) {
-                                                                AyahRosetteBadge(
-                                                                    number = a.ayahNumber,
-                                                                    digitFontSp = bodyFontSp * if (a.ayahNumber >= 100) 0.40f else 0.46f
-                                                                )
-                                                            }
+                                                            )
+                                                        } else {
+                                                            optimizeMushafBlockFit(
+                                                                surahNumber = sNum,
+                                                                ayahs = ayahs,
+                                                                widthPx = widthPx,
+                                                                maxHeightPx = blockMaxHeightPx,
+                                                                baseFontSp = bodyFontSp,
+                                                                targetLines = targetLineCount,
+                                                                lineSpacingMult = lineSpacingMult,
+                                                                density = densityPx,
+                                                                scaledDensity = scaledDensityPx,
+                                                                mushafTypeface = mushafTypeface,
+                                                                numeralTypeface = boldArabicTypeface
+                                                            )
                                                         }
                                                     }
 
-                                                    val pageAnnotated = remember(sNum, ayahs) {
-                                                        buildAnnotatedString {
-                                                            ayahs.forEachIndexed { idx, a ->
-                                                                var body = a.textArabic.trimStart('\uFEFF').trim()
-                                                                if (sNum != 1 && sNum != 9 && a.ayahNumber == 1) {
-                                                                    val prefix = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-                                                                    if (body.startsWith(prefix)) {
-                                                                        body = body.removePrefix(prefix).trim()
+                                                    AndroidView(
+                                                        factory = { ctx ->
+                                                            TextView(ctx).apply {
+                                                                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                                                                textDirection = View.TEXT_DIRECTION_RTL
+                                                                setTextColor(android.graphics.Color.parseColor("#111111"))
+                                                                typeface = mushafTypeface
+                                                                includeFontPadding = true
+                                                                isClickable = false
+                                                                isFocusable = false
+                                                                setTextIsSelectable(false)
+                                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                                                    hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+                                                                    breakStrategy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                                        LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
+                                                                    } else {
+                                                                        Layout.BREAK_STRATEGY_HIGH_QUALITY
                                                                     }
                                                                 }
-                                                                append(formatColoredQuranText(body))
-                                                                append("\u00A0")
-                                                                appendInlineContent("ayah_${sNum}_${a.ayahNumber}", "${a.ayahNumber}")
-                                                                if (idx < ayahs.lastIndex) append(" ")
                                                             }
-                                                        }
-                                                    }
-
-                                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                                        Text(
-                                                            text = pageAnnotated,
-                                                            inlineContent = inlineContentMap,
-                                                            fontFamily = QuranMushafFontFamily,
-                                                            fontSize = bodyFontSp.sp,
-                                                            lineHeight = bodyLineSp.sp,
-                                                            letterSpacing = 0.sp,
-                                                            fontWeight = FontWeight.Normal,
-                                                            color = MushafColors.ArabicInk,
-                                                            textAlign = if (centerAlignSurah) TextAlign.Center else TextAlign.Start,
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(top = if (sNum == 1) 8.dp else 0.dp)
-                                                        )
-                                                    }
+                                                        },
+                                                        update = { tv ->
+                                                            val padH = (10f * densityPx).toInt()
+                                                            tv.setPadding(padH, 0, padH, 0)
+                                                            tv.typeface = mushafTypeface
+                                                            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, fitResult.fontSp)
+                                                            tv.setLineSpacing(0f, if (pageNum == 1) 1.12f else lineSpacingMult)
+                                                            if (centerAlignSurah) {
+                                                                tv.gravity = Gravity.CENTER_HORIZONTAL
+                                                                tv.textAlignment = View.TEXT_ALIGNMENT_CENTER
+                                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                                    tv.justificationMode = LineBreaker.JUSTIFICATION_MODE_NONE
+                                                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                                    tv.justificationMode = Layout.JUSTIFICATION_MODE_NONE
+                                                                }
+                                                            } else {
+                                                                tv.gravity = Gravity.RIGHT
+                                                                tv.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                                    tv.justificationMode = LineBreaker.JUSTIFICATION_MODE_INTER_WORD
+                                                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                                    tv.justificationMode = Layout.JUSTIFICATION_MODE_INTER_WORD
+                                                                }
+                                                            }
+                                                            tv.setText(fitResult.spannable, TextView.BufferType.SPANNABLE)
+                                                        },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = if (sNum == 1) 8.dp else 0.dp)
+                                                    )
                                                 }
                                             }
                                         }
@@ -1317,12 +1393,14 @@ private fun QuranTranslationFlow(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                            Text(
+                                            BasicText(
                                                 text = formatColoredQuranText("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", isDarkBg = true),
-                                                fontFamily = QuranArabicFontFamily,
-                                                fontSize = 26.sp,
-                                                color = SanctuaryPalette.GoldSoft,
-                                                textAlign = TextAlign.Center
+                                                style = TextStyle(
+                                                    fontFamily = QuranArabicFontFamily,
+                                                    fontSize = 26.sp,
+                                                    color = SanctuaryPalette.GoldSoft,
+                                                    textAlign = TextAlign.Center
+                                                )
                                             )
                                         }
                                     }
@@ -1366,15 +1444,17 @@ private fun QuranTranslationFlow(
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
+                                        BasicText(
                                             text = formatColoredQuranText(verse.cleanTextArabic, isDarkBg = true),
-                                            fontFamily = QuranMushafFontFamily,
-                                            fontSize = 28.sp,
-                                            lineHeight = 52.sp,
-                                            letterSpacing = 0.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = SanctuaryPalette.GoldSoft,
-                                            textAlign = TextAlign.Right,
+                                            style = TextStyle(
+                                                fontFamily = QuranMushafFontFamily,
+                                                fontSize = 28.sp,
+                                                lineHeight = 52.sp,
+                                                letterSpacing = 0.sp,
+                                                fontWeight = FontWeight.Normal,
+                                                color = SanctuaryPalette.GoldSoft,
+                                                textAlign = TextAlign.Right
+                                            ),
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                     }
@@ -1632,54 +1712,277 @@ private fun OrnamentalNumberBadge(
     }
 }
 
-@Composable
-private fun AyahRosetteBadge(number: Int, digitFontSp: Float = 10f) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 1.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize(0.94f)) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val outerR = size.minDimension * 0.49f
-            val innerR = size.minDimension * 0.37f
-            val points = 8
-            val path = Path()
-            for (i in 0 until points * 2) {
-                val angle = (i * PI / points) - PI / 2.0
-                val r = if (i % 2 == 0) outerR else innerR
-                val px = cx + (r * cos(angle)).toFloat()
-                val py = cy + (r * sin(angle)).toFloat()
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-            }
-            path.close()
-            // Solid white backing, dark espresso ornate frame, antique-bronze band, crisp white core
-            drawCircle(color = Color.White, radius = outerR * 1.02f, center = Offset(cx, cy))
-            drawPath(path = path, color = MushafColors.AyahMarkerFill)
-            drawPath(path = path, color = MushafColors.AyahMarkerInk, style = Stroke(width = 1.35.dp.toPx()))
-            drawCircle(
-                color = Color.White,
-                radius = innerR * 0.78f,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = MushafColors.AyahMarkerInk,
-                radius = innerR * 0.78f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 0.8.dp.toPx())
-            )
-        }
-        Text(
-            text = toArabicDigits(number),
-            fontFamily = QuranArabicFontFamily,
-            fontSize = digitFontSp.coerceIn(7.5f, 12.5f).sp,
-            fontWeight = FontWeight.Bold,
-            color = MushafColors.HeaderInk,
-            maxLines = 1,
-            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+private data class MushafFitResult(
+    val fontSp: Float,
+    val spannable: SpannableStringBuilder
+)
+
+/**
+ * Strips the opening Bismillah prefix from Ayah 1 on all non-Fatihah, non-Tawbah surahs,
+ * including the shadda-on-Ba variant (بِّسْمِ) found in Surahs 95 and 97.
+ */
+private fun stripOpeningBismillah(surahNumber: Int, ayahNumber: Int, rawText: String): String {
+    var body = rawText.trimStart('\uFEFF').trim()
+    if (surahNumber != 1 && surahNumber != 9 && ayahNumber == 1) {
+        val prefixes = listOf(
+            "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+            "بِّسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
         )
+        for (p in prefixes) {
+            if (body.startsWith(p)) {
+                body = body.removePrefix(p).trim()
+                break
+            }
+        }
+    }
+    return body
+}
+
+/**
+ * Picks the ideal font size around baseFontSp so the Surah block fits inside maxHeightPx
+ * AND its very last line fills nearly the entire width (no half-empty orphan line),
+ * gently justifying the final visible line edge-to-edge when fill >= 72%.
+ */
+private fun optimizeMushafBlockFit(
+    surahNumber: Int,
+    ayahs: List<MushafAyah>,
+    widthPx: Int,
+    maxHeightPx: Float,
+    baseFontSp: Float,
+    targetLines: Int?,
+    lineSpacingMult: Float,
+    density: Float,
+    scaledDensity: Float,
+    mushafTypeface: Typeface,
+    numeralTypeface: Typeface
+): MushafFitResult {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = mushafTypeface
+    }
+    val minSp = (baseFontSp - 2.6f).coerceAtLeast(14.5f)
+    val maxSp = (baseFontSp + 2.6f).coerceAtMost(25.5f)
+
+    var bestSp = baseFontSp
+    var bestFill = 0f
+    var bestLines = 0
+    var bestScore = Float.NEGATIVE_INFINITY
+
+    var candidateSp = maxSp
+    while (candidateSp >= minSp - 0.01f) {
+        val fontPx = candidateSp * scaledDensity
+        paint.textSize = fontPx
+        val testSsb = buildMushafSpannable(
+            surahNumber = surahNumber,
+            ayahs = ayahs,
+            bodyFontPx = fontPx,
+            density = density,
+            numeralTypeface = numeralTypeface,
+            forceJustifyLastLine = false
+        )
+        val layout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            StaticLayout.Builder.obtain(testSsb, 0, testSsb.length, paint, widthPx)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setTextDirection(TextDirectionHeuristics.RTL)
+                .setLineSpacing(0f, lineSpacingMult)
+                .setIncludePad(true)
+                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                .setBreakStrategy(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
+                    else Layout.BREAK_STRATEGY_HIGH_QUALITY
+                )
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            StaticLayout(testSsb, paint, widthPx, Layout.Alignment.ALIGN_NORMAL, lineSpacingMult, 0f, true)
+        }
+
+        val lines = layout.lineCount
+        val fitsHeight = layout.height <= maxHeightPx * 1.03f
+        val lastLineFill = if (lines > 0) (layout.getLineWidth(lines - 1) / widthPx.toFloat()).coerceIn(0f, 1.05f) else 0f
+
+        if (fitsHeight || candidateSp <= minSp + 0.05f) {
+            var score = 0f
+            // Heavily reward full last lines (eliminates orphan 1–3 word lines!)
+            score += when {
+                lines <= 1 -> 0f
+                lastLineFill >= 0.84f -> 120f - kotlin.math.abs(0.95f - lastLineFill) * 60f
+                lastLineFill >= 0.72f -> 75f + (lastLineFill - 0.72f) * 200f
+                else -> lastLineFill * 60f
+            }
+            // Prefer exact printed Mushaf line count (15 full lines or 13 + banner + Bismillah)
+            if (targetLines != null && lines == targetLines) {
+                score += 28f
+            }
+            // Prefer staying close to the natural page baseFontSp for visual consistency
+            score -= kotlin.math.abs(candidateSp - baseFontSp) * 6f
+
+            if (score > bestScore) {
+                bestScore = score
+                bestSp = candidateSp
+                bestFill = lastLineFill
+                bestLines = lines
+            }
+        }
+        candidateSp -= 0.25f
+    }
+
+    val forceJustifyLast = bestLines > 1 && bestFill >= 0.72f
+    val finalSsb = buildMushafSpannable(
+        surahNumber = surahNumber,
+        ayahs = ayahs,
+        bodyFontPx = bestSp * scaledDensity,
+        density = density,
+        numeralTypeface = numeralTypeface,
+        forceJustifyLastLine = forceJustifyLast
+    )
+    return MushafFitResult(fontSp = bestSp, spannable = finalSsb)
+}
+
+private fun buildMushafSpannable(
+    surahNumber: Int,
+    ayahs: List<MushafAyah>,
+    bodyFontPx: Float,
+    density: Float,
+    numeralTypeface: Typeface,
+    forceJustifyLastLine: Boolean = false
+): SpannableStringBuilder {
+    val redColorInt = android.graphics.Color.parseColor("#D32F2F")
+    val inkColorInt = android.graphics.Color.parseColor("#111111")
+    val ssb = SpannableStringBuilder()
+
+    ayahs.forEachIndexed { idx, a ->
+        val body = stripOpeningBismillah(surahNumber, a.ayahNumber, a.textArabic)
+        val words = body.split(" ")
+        words.forEachIndexed { wIdx, word ->
+            val start = ssb.length
+            ssb.append(word)
+            val end = ssb.length
+            val color = if (stripDiacritics(word.trim()) in divineRedExactWords) redColorInt else inkColorInt
+            ssb.setSpan(ForegroundColorSpan(color), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (wIdx < words.lastIndex) {
+                ssb.append(" ")
+            }
+        }
+
+        // Rigid non-overlapping non-breaking rosette placeholder inside StaticLayout
+        ssb.append("\u00A0")
+        val markerStart = ssb.length
+        ssb.append("\uFFFC")
+        ssb.setSpan(
+            AyahRosetteSpan(
+                number = a.ayahNumber,
+                bodyFontPx = bodyFontPx,
+                density = density,
+                numeralTypeface = numeralTypeface
+            ),
+            markerStart,
+            markerStart + 1,
+            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        if (idx < ayahs.lastIndex) {
+            ssb.append(" ")
+        }
+    }
+
+    // Invisible 1dp trailing line lets Android's INTER_WORD justification flush the final
+    // visible Quran line completely edge-to-edge once it already fills >= 72% of width.
+    if (forceJustifyLastLine) {
+        val tailStart = ssb.length
+        ssb.append("\n\u200B")
+        ssb.setSpan(AbsoluteSizeSpan(1, true), tailStart, ssb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    return ssb
+}
+
+/**
+ * Draws a crisp dark-espresso 8-point scalloped Ayah rosette with antique-bronze fill,
+ * bright white inner medallion, and centered bold Arabic numeral directly inside
+ * Android StaticLayout so inter-word edge-to-edge RTL justification never overlaps glyphs.
+ */
+private class AyahRosetteSpan(
+    private val number: Int,
+    private val bodyFontPx: Float,
+    private val density: Float,
+    private val numeralTypeface: Typeface
+) : ReplacementSpan() {
+    private val sidePadPx = (3.0f * density)
+    private val diameterPx = (bodyFontPx * if (number >= 100) 1.26f else 1.14f)
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#8C714E")
+        style = Paint.Style.FILL
+    }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#2D2217")
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * density
+    }
+    private val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.FILL
+    }
+    private val innerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#2D2217")
+        style = Paint.Style.STROKE
+        strokeWidth = 0.8f * density
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        textAlign = Paint.Align.CENTER
+        typeface = numeralTypeface
+        isFakeBoldText = true
+        textSize = bodyFontPx * if (number >= 100) 0.45f else 0.56f
+    }
+
+    override fun getSize(
+        paint: Paint,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        fm: Paint.FontMetricsInt?
+    ): Int {
+        return (diameterPx + sidePadPx * 2f).toInt()
+    }
+
+    override fun draw(
+        canvas: AndroidCanvas,
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        x: Float,
+        top: Int,
+        y: Int,
+        bottom: Int,
+        paint: Paint
+    ) {
+        val totalW = diameterPx + sidePadPx * 2f
+        val outerR = diameterPx * 0.48f
+        val innerR = diameterPx * 0.37f
+        val cx = (x + totalW / 2f).coerceIn(outerR + 2f, (canvas.width - outerR - 2f).coerceAtLeast(outerR + 2f))
+        val fm = paint.fontMetrics
+        // Center badge cleanly against the Arabic letter body midline
+        val cy = y + (fm.ascent + fm.descent) * 0.42f
+
+        val path = AndroidPath()
+        val points = 8
+        for (i in 0 until points * 2) {
+            val angle = (i * PI / points) - PI / 2.0
+            val r = if (i % 2 == 0) outerR else innerR
+            val px = cx + (r * cos(angle)).toFloat()
+            val py = cy + (r * sin(angle)).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+
+        canvas.drawCircle(cx, cy, outerR * 1.03f, whitePaint)
+        canvas.drawPath(path, fillPaint)
+        canvas.drawPath(path, strokePaint)
+        canvas.drawCircle(cx, cy, innerR * 0.82f, whitePaint)
+        canvas.drawCircle(cx, cy, innerR * 0.82f, innerRingPaint)
+
+        val numStr = toArabicDigits(number)
+        val nfm = textPaint.fontMetrics
+        val baseline = cy - (nfm.ascent + nfm.descent) / 2f
+        canvas.drawText(numStr, cx, baseline, textPaint)
     }
 }
 
@@ -1697,9 +2000,9 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
         ) {
             val bannerW = maxWidth
             val titleSp = when {
-                surah.nameArabic.length >= 13 -> (bannerW.value * 0.044f).coerceIn(14f, 20f)
-                surah.nameArabic.length >= 10 -> (bannerW.value * 0.050f).coerceIn(16f, 23f)
-                else -> (bannerW.value * 0.058f).coerceIn(18f, 26f)
+                surah.nameArabic.length >= 13 -> (bannerW.value * 0.050f).coerceIn(16f, 22f)
+                surah.nameArabic.length >= 10 -> (bannerW.value * 0.056f).coerceIn(18f, 25f)
+                else -> (bannerW.value * 0.066f).coerceIn(20f, 29f)
             }
             val medLabelSp = (bannerW.value * 0.020f).coerceIn(6.5f, 9f)
             val medNumSp = (bannerW.value * 0.025f).coerceIn(8f, 11.5f)
@@ -1823,18 +2126,20 @@ private val divineRedExactWords = setOf(
  */
 fun formatColoredQuranText(text: String, isDarkBg: Boolean = false): AnnotatedString {
     val redColor = if (isDarkBg) Color(0xFFFF6B6B) else MushafColors.DivineRed
+    val baseColor = if (isDarkBg) SanctuaryPalette.GoldSoft else MushafColors.ArabicInk
     return buildAnnotatedString {
         val words = text.split(" ")
         words.forEachIndexed { index, word ->
             val stripped = stripDiacritics(word.trim())
-            if (stripped in divineRedExactWords) {
-                withStyle(SpanStyle(color = redColor)) {
-                    append(word)
-                }
-            } else {
+            val wordColor = if (stripped in divineRedExactWords) redColor else baseColor
+            withStyle(SpanStyle(color = wordColor)) {
                 append(word)
             }
-            if (index < words.lastIndex) append(" ")
+            if (index < words.lastIndex) {
+                withStyle(SpanStyle(color = baseColor)) {
+                    append(" ")
+                }
+            }
         }
     }
 }
