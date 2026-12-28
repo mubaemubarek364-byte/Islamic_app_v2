@@ -1397,11 +1397,15 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         val app = getApplication<Application>()
         viewModelScope.launch {
             for (surah in 78..114) {
-                if (!QuranAudioCacheManager.isDownloaded(app, reciter.id, surah)) {
+                val isBundledForReciter = reciter.id == Reciter.BUNDLED_RECITER_ID &&
+                    QuranAudioCacheManager.isBundled(surah)
+                if (!isBundledForReciter && !QuranAudioCacheManager.isDownloaded(app, reciter.id, surah)) {
                     QuranAudioCacheManager.downloadSurah(app, reciter, surah)
                 }
             }
-            if (!QuranAudioCacheManager.isDownloaded(app, reciter.id, 1)) {
+            val isFatihahBundled = reciter.id == Reciter.BUNDLED_RECITER_ID &&
+                QuranAudioCacheManager.isBundled(1)
+            if (!isFatihahBundled && !QuranAudioCacheManager.isDownloaded(app, reciter.id, 1)) {
                 QuranAudioCacheManager.downloadSurah(app, reciter, 1)
             }
         }

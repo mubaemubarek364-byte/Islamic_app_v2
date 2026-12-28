@@ -6,8 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -222,13 +224,73 @@ fun HomeScreen(
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         // Ornate carved frame border with inner cream arch canvas
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(16.dp))
                 .border(3.dp, MosqueClockColors.GoldTrim, RoundedCornerShape(16.dp))
                 .background(MosqueClockColors.CreamPanel)
         ) {
+            val availH = maxHeight
+            val isCompact = availH < 730.dp
+            val isVeryCompact = availH < 640.dp
+
+            val archHeight = when {
+                isVeryCompact -> 96.dp
+                isCompact -> 118.dp
+                else -> 136.dp
+            }
+            val interiorTopPad = when {
+                isVeryCompact -> 38.dp
+                isCompact -> 52.dp
+                else -> 64.dp
+            }
+            val mainClockDigitH = when {
+                isVeryCompact -> 34.dp
+                isCompact -> 40.dp
+                else -> 46.dp
+            }
+            val secDigitH = when {
+                isVeryCompact -> 15.dp
+                isCompact -> 17.dp
+                else -> 20.dp
+            }
+            val countdownDigitH = when {
+                isVeryCompact -> 21.dp
+                isCompact -> 24.dp
+                else -> 27.dp
+            }
+            val dateDigitH = when {
+                isVeryCompact -> 19.dp
+                isCompact -> 21.dp
+                else -> 24.dp
+            }
+            val rowDigitH = when {
+                isVeryCompact -> 17.dp
+                isCompact -> 19.dp
+                else -> 22.dp
+            }
+            val rowSpacing = when {
+                isVeryCompact -> 3.dp
+                isCompact -> 4.dp
+                else -> 6.dp
+            }
+            val rowVerticalPad = when {
+                isVeryCompact -> 3.dp
+                isCompact -> 4.dp
+                else -> 6.dp
+            }
+            val rowMinH = when {
+                isVeryCompact -> 34.dp
+                isCompact -> 38.dp
+                else -> 44.dp
+            }
+            val sectionGap = when {
+                isVeryCompact -> 5.dp
+                isCompact -> 8.dp
+                else -> 12.dp
+            }
+
             // Top carved mahogany & golden floral arabesque arch crown artwork
             AsyncImage(
                 model = R.drawable.img_mosque_arch_frame_1798100913972,
@@ -239,7 +301,7 @@ fun HomeScreen(
                 alignment = Alignment.TopCenter,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(145.dp)
+                    .height(archHeight)
                     .align(Alignment.TopCenter)
             )
 
@@ -300,14 +362,21 @@ fun HomeScreen(
                     }
             )
 
-            // MAIN INTERIOR CLOCK CONTENT
+            // MAIN INTERIOR CLOCK CONTENT: scrollable upper body + ALWAYS-PINNED bottom bar
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 18.dp, end = 18.dp, top = 74.dp, bottom = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                    .padding(start = 16.dp, end = 16.dp, top = interiorTopPad, bottom = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(sectionGap)
+                ) {
                 // 1. AM/PM Dots + MAIN RED 7-SEGMENT LED CLOCK
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(
@@ -315,42 +384,49 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.Center,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // AM / PM Column
+                        // High-contrast AM / PM LED Badge (always readable over carved arch wood)
                         Column(
                             horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(end = 10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MosqueClockColors.LedBlack.copy(alpha = 0.88f))
+                                .border(1.dp, MosqueClockColors.GoldTrim.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 7.dp, vertical = 6.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "AM",
                                     fontFamily = AppSansFontFamily,
-                                    color = if (!isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack,
+                                    color = if (!isPm) MosqueClockColors.RedOn else Color(0xFF7A7267),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    fontSize = 11.sp,
+                                    maxLines = 1
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Box(
                                     modifier = Modifier
-                                        .size(11.dp)
+                                        .size(9.dp)
                                         .clip(CircleShape)
-                                        .background(if (!isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack)
+                                        .background(if (!isPm) MosqueClockColors.RedOn else Color(0xFF332D26))
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "PM",
                                     fontFamily = AppSansFontFamily,
-                                    color = if (isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack,
+                                    color = if (isPm) MosqueClockColors.RedOn else Color(0xFF7A7267),
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    fontSize = 11.sp,
+                                    maxLines = 1
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Box(
                                     modifier = Modifier
-                                        .size(11.dp)
+                                        .size(9.dp)
                                         .clip(CircleShape)
-                                        .background(if (isPm) MosqueClockColors.RedOn else MosqueClockColors.InkBlack)
+                                        .background(if (isPm) MosqueClockColors.RedOn else Color(0xFF332D26))
                                 )
                             }
                         }
@@ -362,7 +438,7 @@ fun HomeScreen(
                                 .background(MosqueClockColors.LedBlack)
                                 .border(2.dp, MosqueClockColors.LedBorder, RoundedCornerShape(8.dp))
                                 .clickable { showClockAdjustmentDialog = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .padding(horizontal = 10.dp, vertical = if (isCompact) 7.dp else 10.dp)
                                 .testTag("led_current_time")
                         ) {
                             Row(verticalAlignment = Alignment.Bottom) {
@@ -370,15 +446,15 @@ fun HomeScreen(
                                     text = timeString,
                                     activeColor = MosqueClockColors.RedOn,
                                     dimColor = MosqueClockColors.RedOff,
-                                    digitHeight = 46.dp,
-                                    digitSpacing = 4.dp
+                                    digitHeight = mainClockDigitH,
+                                    digitSpacing = 3.dp
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 SevenSegmentDisplay(
                                     text = secString,
                                     activeColor = MosqueClockColors.RedOn,
                                     dimColor = MosqueClockColors.RedOff,
-                                    digitHeight = 20.dp,
+                                    digitHeight = secDigitH,
                                     digitSpacing = 2.dp,
                                     modifier = Modifier.padding(bottom = 2.dp)
                                 )
@@ -386,7 +462,7 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(if (isCompact) 6.dp else 10.dp))
 
                     // 2. TIME TO [PRAYER] + RED 7-SEGMENT COUNTDOWN
                     Row(
@@ -428,7 +504,7 @@ fun HomeScreen(
                                 text = countdownShort,
                                 activeColor = MosqueClockColors.RedOn,
                                 dimColor = MosqueClockColors.RedOff,
-                                digitHeight = 27.dp,
+                                digitHeight = countdownDigitH,
                                 digitSpacing = 3.dp
                             )
                         }
@@ -456,7 +532,8 @@ fun HomeScreen(
                                 text = day,
                                 fontFamily = AppSansFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                fontSize = if (isCompact) 10.5.sp else 12.sp,
+                                maxLines = 1,
                                 color = if (isToday) MosqueClockColors.RedOn else MosqueClockColors.InkBlack
                             )
                         }
@@ -508,7 +585,7 @@ fun HomeScreen(
                                 text = if (isHijri) hijriLedDate else gregLedDate,
                                 activeColor = MosqueClockColors.RedOn,
                                 dimColor = MosqueClockColors.RedOff,
-                                digitHeight = 24.dp,
+                                digitHeight = dateDigitH,
                                 digitSpacing = 3.dp
                             )
                         }
@@ -588,7 +665,7 @@ fun HomeScreen(
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(rowSpacing)
                         ) {
                             prayerRows.forEach { row ->
                                 val isPrayerAdhanOn = row.key == null || (autoAdhanEnabled && adhanEnabledMap[row.key] != false)
@@ -602,7 +679,7 @@ fun HomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 44.dp)
+                                        .heightIn(min = rowMinH)
                                         .clickable(enabled = row.key != null) {
                                             if (row.key != null) selectedPrayerToAdjust = row.key
                                         },
@@ -619,14 +696,14 @@ fun HomeScreen(
                                                 if (isHighlightedJumuah) MosqueClockColors.GoldTrim else MosqueClockColors.LedBorder,
                                                 RoundedCornerShape(6.dp)
                                             )
-                                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                                            .padding(vertical = rowVerticalPad, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SevenSegmentDisplay(
                                             text = formatTo12Hour(row.eqama),
                                             activeColor = if (isPrayerAdhanOn || row.isSunrise) MosqueClockColors.GreenOn else MosqueClockColors.GreenOn.copy(alpha = 0.45f),
                                             dimColor = MosqueClockColors.GreenOff,
-                                            digitHeight = 22.dp,
+                                            digitHeight = rowDigitH,
                                             digitSpacing = 2.dp
                                         )
                                     }
@@ -643,7 +720,7 @@ fun HomeScreen(
                                                 text = row.arabicName,
                                                 fontFamily = QuranArabicFontFamily,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = if (row.isSunrise) 13.sp else 17.sp,
+                                                fontSize = if (row.isSunrise) 12.5.sp else if (isCompact) 15.sp else 17.sp,
                                                 color = if (isHighlightedJumuah) MosqueClockColors.MahoganyDark else MosqueClockColors.InkBlack,
                                                 maxLines = 1,
                                                 textAlign = TextAlign.Center
@@ -687,14 +764,14 @@ fun HomeScreen(
                                                 if (isHighlightedJumuah) MosqueClockColors.GoldTrim else MosqueClockColors.LedBorder,
                                                 RoundedCornerShape(6.dp)
                                             )
-                                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                                            .padding(vertical = rowVerticalPad, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         SevenSegmentDisplay(
                                             text = formatTo12Hour(row.azan),
                                             activeColor = azanLedColor,
                                             dimColor = MosqueClockColors.RedOff,
-                                            digitHeight = 22.dp,
+                                            digitHeight = rowDigitH,
                                             digitSpacing = 2.dp
                                         )
                                     }
@@ -703,12 +780,15 @@ fun HomeScreen(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                }
 
-                // 6. BOTTOM AREA: City/UTC label + Bottom Bar [Menu] [Azkar] ... [TEMP]
+                // 6. PINNED BOTTOM AREA: City/UTC label + Bottom Bar [Menu] [Azkar] ... [TEMP]
+                // Always stays visible even on shorter phones or large display/font scales!
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp),
+                        .padding(top = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val tzText = com.example.data.WorldLocations.formatUtcOffset(timezoneOffset)

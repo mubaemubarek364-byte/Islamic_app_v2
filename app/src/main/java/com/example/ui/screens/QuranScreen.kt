@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -122,16 +124,16 @@ private val surahStartPages = listOf(
     41 to 477, 42 to 483, 43 to 489, 44 to 496, 45 to 499, 46 to 502, 47 to 507, 48 to 511, 49 to 515, 50 to 518,
     51 to 520, 52 to 523, 53 to 526, 54 to 528, 55 to 531, 56 to 534, 57 to 537, 58 to 542, 59 to 545, 60 to 549,
     61 to 551, 62 to 553, 63 to 554, 64 to 556, 65 to 558, 66 to 560, 67 to 562, 68 to 564, 69 to 566, 70 to 568,
-    71 to 570, 72 to 572, 73 to 574, 74 to 575, 75 to 577, 76 to 578, 77 to 580, 78 to 582, 79 to 585, 80 to 587,
-    81 to 589, 82 to 590, 83 to 591, 84 to 593, 85 to 594, 86 to 595, 87 to 596, 88 to 597, 89 to 598, 90 to 599,
-    91 to 601, 92 to 601, 93 to 602, 94 to 603, 95 to 603, 96 to 603, 97 to 604, 98 to 604, 99 to 604, 100 to 604,
-    101 to 604, 102 to 604, 103 to 604, 104 to 604, 105 to 604, 106 to 604, 107 to 604, 108 to 604, 109 to 604, 110 to 604,
-    111 to 604, 112 to 604, 113 to 604, 114 to 604
+    71 to 570, 72 to 572, 73 to 574, 74 to 575, 75 to 577, 76 to 578, 77 to 580, 78 to 582, 79 to 583, 80 to 585,
+    81 to 586, 82 to 587, 83 to 587, 84 to 589, 85 to 590, 86 to 591, 87 to 591, 88 to 592, 89 to 593, 90 to 594,
+    91 to 595, 92 to 595, 93 to 596, 94 to 596, 95 to 597, 96 to 597, 97 to 598, 98 to 598, 99 to 599, 100 to 599,
+    101 to 600, 102 to 600, 103 to 601, 104 to 601, 105 to 601, 106 to 602, 107 to 602, 108 to 602, 109 to 603, 110 to 603,
+    111 to 603, 112 to 604, 113 to 604, 114 to 604
 )
 
 private val juzStartPages = listOf(
     1 to 1, 2 to 22, 3 to 42, 4 to 62, 5 to 82, 6 to 102, 7 to 121, 8 to 142, 9 to 162, 10 to 182,
-    11 to 201, 12 to 221, 13 to 242, 14 to 262, 15 to 282, 16 to 302, 17 to 322, 18 to 342, 19 to 362, 20 to 382,
+    11 to 201, 12 to 222, 13 to 242, 14 to 262, 15 to 282, 16 to 302, 17 to 322, 18 to 342, 19 to 362, 20 to 382,
     21 to 402, 22 to 422, 23 to 442, 24 to 462, 25 to 482, 26 to 502, 27 to 522, 28 to 542, 29 to 562, 30 to 582
 )
 
@@ -705,21 +707,36 @@ private fun MushafFlow(
                                 onClick = { showPageJumpDialog = true },
                                 shape = RoundedCornerShape(26.dp),
                                 color = MushafColors.AmberSoft,
+                                border = BorderStroke(1.dp, MushafColors.AmberPrimary.copy(alpha = 0.25f)),
                                 modifier = Modifier
-                                    .widthIn(min = 76.dp)
+                                    .widthIn(min = 80.dp)
                                     .heightIn(min = 48.dp)
                                     .testTag("mushaf_page_pill")
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
                                 ) {
-                                    Text(
-                                        text = mushafPage.toString(),
-                                        fontFamily = AppSansFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp,
-                                        color = MushafColors.HeaderInk
+                                    // Crisp hollow/outlined page number matching reference Mushaf style
+                                    val pageText = mushafPage.toString()
+                                    BasicText(
+                                        text = pageText,
+                                        style = TextStyle(
+                                            fontFamily = AppSansFontFamily,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 18.sp,
+                                            color = MushafColors.HeaderInk,
+                                            drawStyle = Stroke(width = 3.0f, join = StrokeJoin.Round)
+                                        )
+                                    )
+                                    BasicText(
+                                        text = pageText,
+                                        style = TextStyle(
+                                            fontFamily = AppSansFontFamily,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 18.sp,
+                                            color = Color.White
+                                        )
                                     )
                                 }
                             }
@@ -817,8 +834,8 @@ private fun MushafFlow(
                                         val viewportWidthDp = maxWidth
                                         val viewportHeightDp = maxHeight
                                         val viewportHeightPx = with(density) { viewportHeightDp.toPx() }
-                                        val pagePadH = 6.dp
-                                        val pagePadV = if (pageNum == 1) 14.dp else 6.dp
+                                        val pagePadH = 2.dp
+                                        val pagePadV = if (pageNum == 1) 10.dp else 3.dp
                                         val contentWidthDp = (viewportWidthDp - pagePadH * 2).coerceAtLeast(180.dp)
                                         val bannerHeightDp = contentWidthDp / (1324f / 220f)
                                         val mushafTypeface = remember(context) {
@@ -842,18 +859,18 @@ private fun MushafFlow(
 
                                         val initialFontSp = remember(pageNum, viewportWidthDp, viewportHeightDp, baseCharCount, totalAyahCount, bannerCount, bismillahCount) {
                                             val availH = (viewportHeightDp - pagePadV * 2 -
-                                                (bannerHeightDp + 4.dp) * bannerCount -
-                                                36.dp * bismillahCount -
-                                                ((blocks.size - 1).coerceAtLeast(0) * 6).dp
+                                                (bannerHeightDp + 3.dp) * bannerCount -
+                                                38.dp * bismillahCount -
+                                                ((blocks.size - 1).coerceAtLeast(0) * 4).dp
                                                 ).value.coerceAtLeast(120f)
-                                            val effectiveChars = (baseCharCount + totalAyahCount * 4.4f).coerceAtLeast(120f)
-                                            val rawEstimate = sqrt(availH * contentWidthDp.value / (0.64f * effectiveChars)) * 0.93f
-                                            rawEstimate.coerceIn(15.5f, if (pageNum <= 2) 23.5f else 23.5f)
+                                            val effectiveChars = (baseCharCount + totalAyahCount * 4.2f).coerceAtLeast(120f)
+                                            val rawEstimate = sqrt(availH * contentWidthDp.value / (0.58f * effectiveChars)) * 0.96f
+                                            rawEstimate.coerceIn(16.0f, 25.5f)
                                         }
 
                                         var autoFitScale by remember(pageNum, initialFontSp) { mutableFloatStateOf(1f) }
-                                        val bodyFontSp = (initialFontSp * autoFitScale).coerceIn(14.5f, 24f)
-                                        val bismillahFontSp = (bodyFontSp * 1.06f).coerceIn(18f, 26f)
+                                        val bodyFontSp = (initialFontSp * autoFitScale).coerceIn(14.5f, 25.5f)
+                                        val bismillahFontSp = (bodyFontSp * 1.14f).coerceIn(20f, 29f)
                                         val scrollState = rememberScrollState(0)
 
                                         Column(
@@ -883,41 +900,55 @@ private fun MushafFlow(
                                                     if (startsSurah && sMeta != null) {
                                                         ClassicalSurahBanner(surah = sMeta)
                                                         if (sNum != 1 && sNum != 9) {
+                                                            // Classic stretched calligraphic Bismillah with guaranteed crimson Allah highlight
+                                                            val calligraphicBismillah = remember {
+                                                                buildAnnotatedString {
+                                                                    withStyle(SpanStyle(color = MushafColors.ArabicInk)) {
+                                                                        append("بِسْـــمِ ")
+                                                                    }
+                                                                    withStyle(SpanStyle(color = MushafColors.DivineRed)) {
+                                                                        append("ٱللَّهِ")
+                                                                    }
+                                                                    withStyle(SpanStyle(color = MushafColors.ArabicInk)) {
+                                                                        append(" ٱلرَّحْمَٰنِ ٱلرَّحِـــيمِ")
+                                                                    }
+                                                                }
+                                                            }
                                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                                                 BasicText(
-                                                                    text = formatColoredQuranText("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"),
+                                                                    text = calligraphicBismillah,
                                                                     style = TextStyle(
-                                                                        fontFamily = QuranMushafFontFamily,
+                                                                        fontFamily = QuranArabicFontFamily,
                                                                         fontSize = bismillahFontSp.sp,
-                                                                        lineHeight = (bismillahFontSp * 1.48f).sp,
+                                                                        lineHeight = (bismillahFontSp * 1.38f).sp,
                                                                         letterSpacing = 0.sp,
                                                                         fontWeight = FontWeight.Bold,
-                                                                        color = MushafColors.ArabicInk,
                                                                         textAlign = TextAlign.Center
                                                                     ),
                                                                     modifier = Modifier
                                                                         .fillMaxWidth()
-                                                                        .padding(top = 2.dp, bottom = 2.dp)
+                                                                        .padding(top = 1.dp, bottom = 1.dp)
                                                                 )
                                                             }
                                                         }
                                                     }
 
                                                     // True native Android edge-to-edge RTL inter-word justification
-                                                    // with StaticLayout optimization so EVERY line (including the very
-                                                    // last line!) fills cleanly edge-to-edge without orphan half-lines.
+                                                    // with tight printed-Mushaf density and StaticLayout optimization
+                                                    // so EVERY line (including the last line) fills edge-to-edge.
                                                     val densityPx = density.density
                                                     val scaledDensityPx = density.fontScale * densityPx
                                                     val blockCharShare = remember(sNum, ayahs, baseCharCount) {
                                                         val c = ayahs.sumOf { stripDiacritics(it.textArabic).length }.coerceAtLeast(1)
                                                         c.toFloat() / baseCharCount.coerceAtLeast(1).toFloat()
                                                     }
-                                                    val widthPx = with(density) { contentWidthDp.roundToPx() }.coerceAtLeast(120)
+                                                    val tvPadHPx = (3f * densityPx).toInt()
+                                                    val widthPx = (with(density) { contentWidthDp.roundToPx() } - tvPadHPx * 2).coerceAtLeast(120)
                                                     val totalAvailBodyPx = with(density) {
                                                         (viewportHeightDp - pagePadV * 2 -
-                                                            (bannerHeightDp + 4.dp) * bannerCount -
+                                                            (bannerHeightDp + 3.dp) * bannerCount -
                                                             38.dp * bismillahCount -
-                                                            ((blocks.size - 1).coerceAtLeast(0) * 6).dp
+                                                            ((blocks.size - 1).coerceAtLeast(0) * 4).dp
                                                             ).coerceAtLeast(120.dp).toPx()
                                                     }
                                                     val blockMaxHeightPx = (totalAvailBodyPx * blockCharShare).coerceAtLeast(80f)
@@ -926,7 +957,7 @@ private fun MushafFlow(
                                                         blocks.size == 1 && bannerCount == 1 && bismillahCount == 1 -> 13
                                                         else -> null
                                                     }
-                                                    val lineSpacingMult = if (pageNum == 1) 1.06f else 0.96f
+                                                    val lineSpacingMult = if (pageNum == 1) 1.00f else 0.85f
 
                                                     val fitResult = remember(
                                                         sNum, ayahs, widthPx, blockMaxHeightPx, bodyFontSp, densityPx, scaledDensityPx, centerAlignSurah
@@ -982,11 +1013,12 @@ private fun MushafFlow(
                                                             }
                                                         },
                                                         update = { tv ->
-                                                            val padH = (10f * densityPx).toInt()
-                                                            tv.setPadding(padH, 0, padH, 0)
+                                                            tv.setPadding(tvPadHPx, 0, tvPadHPx, 0)
                                                             tv.typeface = mushafTypeface
+                                                            tv.setTextColor(android.graphics.Color.parseColor("#111111"))
                                                             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, fitResult.fontSp)
-                                                            tv.setLineSpacing(0f, if (pageNum == 1) 1.12f else lineSpacingMult)
+                                                            tv.setLineSpacing(0f, if (pageNum == 1) 1.04f else lineSpacingMult)
+                                                            tv.letterSpacing = -0.01f
                                                             if (centerAlignSurah) {
                                                                 tv.gravity = Gravity.CENTER_HORIZONTAL
                                                                 tv.textAlignment = View.TEXT_ALIGNMENT_CENTER
@@ -1005,6 +1037,7 @@ private fun MushafFlow(
                                                                 }
                                                             }
                                                             tv.setText(fitResult.spannable, TextView.BufferType.SPANNABLE)
+                                                            tv.invalidate()
                                                         },
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -1108,6 +1141,8 @@ private fun QuranTranslationFlow(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedSurahNumber by remember { mutableStateOf<Int?>(null) }
+    var scrollTargetVerse by remember { mutableStateOf<Int?>(null) }
+    var indexTab by remember { mutableStateOf(0) } // 0 = Surahs, 1 = Bookmarks
     var showLanguagePicker by remember { mutableStateOf(false) }
 
     val surahs = remember { SurahMetadataList.surahs }
@@ -1126,6 +1161,7 @@ private fun QuranTranslationFlow(
 
     BackHandler(enabled = selectedSurahNumber != null) {
         selectedSurahNumber = null
+        scrollTargetVerse = null
     }
 
     Scaffold(
@@ -1138,7 +1174,12 @@ private fun QuranTranslationFlow(
                 ),
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (selectedSurahNumber != null) selectedSurahNumber = null else onBack()
+                        if (selectedSurahNumber != null) {
+                            selectedSurahNumber = null
+                            scrollTargetVerse = null
+                        } else {
+                            onBack()
+                        }
                     }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -1201,89 +1242,254 @@ private fun QuranTranslationFlow(
         SanctuaryBackdrop(modifier = modifier.padding(innerPadding)) {
             if (selectedSurahNumber == null) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = {
-                            Text(
-                                text = if (appLang == "am") "ሱራ ፈልግ (ስም ወይም ቁጥር)..." else "Search Surah (name or number)...",
-                                color = SanctuaryPalette.TextSecondary
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = SanctuaryPalette.GoldBright)
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = SanctuaryPalette.TextPrimary,
-                            unfocusedTextColor = SanctuaryPalette.TextPrimary,
-                            focusedBorderColor = SanctuaryPalette.Gold,
-                            unfocusedBorderColor = SanctuaryPalette.GoldBorder,
-                            focusedContainerColor = SanctuaryPalette.Surface,
-                            unfocusedContainerColor = SanctuaryPalette.Surface
-                        ),
+                    // Surah / Saved Ayah Bookmarks Tabs
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    )
-
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(filteredSurahs, key = { it.number }) { surah ->
+                        val surahTabLabel = when (appLang) {
+                            "am" -> "ሱራዎች (114)"
+                            "ar" -> "السور (١١٤)"
+                            else -> "Surahs (114)"
+                        }
+                        val bookmarkTabLabel = when (appLang) {
+                            "am" -> "ዕልባቶች (${allBookmarks.size})"
+                            "ar" -> "المحفوظات (${allBookmarks.size})"
+                            else -> "Bookmarks (${allBookmarks.size})"
+                        }
+                        listOf(
+                            surahTabLabel to "translation_tab_surahs",
+                            bookmarkTabLabel to "translation_tab_bookmarks"
+                        ).forEachIndexed { idx, (label, tag) ->
+                            val selected = indexTab == idx
                             Surface(
-                                onClick = { selectedSurahNumber = surah.number },
-                                shape = RoundedCornerShape(16.dp),
-                                color = SanctuaryPalette.Surface,
-                                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
-                                modifier = Modifier.fillMaxWidth()
+                                onClick = { indexTab = idx },
+                                shape = RoundedCornerShape(22.dp),
+                                color = if (selected) SanctuaryPalette.Gold else SanctuaryPalette.Surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) SanctuaryPalette.GoldBright else SanctuaryPalette.GoldBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag(tag)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        fontFamily = AppSansFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        color = if (selected) SanctuaryPalette.TextOnGold else SanctuaryPalette.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (indexTab == 0) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = if (appLang == "am") "ሱራ ፈልግ (ስም ወይም ቁጥር)..." else "Search Surah (name or number)...",
+                                    color = SanctuaryPalette.TextSecondary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = SanctuaryPalette.GoldBright)
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = SanctuaryPalette.TextPrimary,
+                                unfocusedTextColor = SanctuaryPalette.TextPrimary,
+                                focusedBorderColor = SanctuaryPalette.Gold,
+                                unfocusedBorderColor = SanctuaryPalette.GoldBorder,
+                                focusedContainerColor = SanctuaryPalette.Surface,
+                                unfocusedContainerColor = SanctuaryPalette.Surface
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                        )
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(filteredSurahs, key = { it.number }) { surah ->
+                                Surface(
+                                    onClick = {
+                                        scrollTargetVerse = null
+                                        selectedSurahNumber = surah.number
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = SanctuaryPalette.Surface,
+                                    border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(SanctuaryPalette.GoldSubtleBg)
-                                            .border(1.dp, SanctuaryPalette.Gold.copy(alpha = 0.5f), CircleShape),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = surah.number.toString(),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = SanctuaryPalette.GoldBright
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(SanctuaryPalette.GoldSubtleBg)
+                                                .border(1.dp, SanctuaryPalette.Gold.copy(alpha = 0.5f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = surah.number.toString(),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = SanctuaryPalette.GoldBright
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (appLang == "am") surah.nameAmharic else surah.nameEnglish,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 15.sp,
+                                                color = SanctuaryPalette.TextPrimary
+                                            )
+                                            Text(
+                                                text = if (appLang == "am") "${surah.nameEnglish} • ${surah.verseCount} አያቶች" else "${surah.nameAmharic} • ${surah.verseCount} ayahs",
+                                                fontSize = 12.sp,
+                                                color = SanctuaryPalette.TextSecondary
+                                            )
+                                        }
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = surah.nameArabic,
+                                                fontFamily = QuranArabicFontFamily,
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = SanctuaryPalette.GoldBright
+                                            )
+                                        }
                                     }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (appLang == "am") surah.nameAmharic else surah.nameEnglish,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 15.sp,
-                                            color = SanctuaryPalette.TextPrimary
-                                        )
-                                        Text(
-                                            text = if (appLang == "am") "${surah.nameEnglish} • ${surah.verseCount} አያቶች" else "${surah.nameAmharic} • ${surah.verseCount} ayahs",
-                                            fontSize = 12.sp,
-                                            color = SanctuaryPalette.TextSecondary
-                                        )
-                                    }
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Text(
-                                            text = surah.nameArabic,
-                                            fontFamily = QuranArabicFontFamily,
-                                            fontSize = 20.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = SanctuaryPalette.GoldBright
-                                        )
+                                }
+                            }
+                        }
+                    } else {
+                        if (allBookmarks.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.BookmarkBorder,
+                                        contentDescription = null,
+                                        tint = SanctuaryPalette.Gold.copy(alpha = 0.6f),
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = when (appLang) {
+                                            "am" -> "ምንም የተቀመጠ አያት የለም። በንባብ ላይ ዕልባት ምልክቱን ይንኩ።"
+                                            "ar" -> "لا توجد آيات محفوظة بعد. اضغط على أيقونة الإشارة أثناء القراءة."
+                                            else -> "No saved Ayah bookmarks yet. Tap the bookmark icon on any verse."
+                                        },
+                                        fontSize = 14.sp,
+                                        color = SanctuaryPalette.TextSecondary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(allBookmarks, key = { "${it.surahNumber}:${it.verseNumber}" }) { bm ->
+                                    val sMeta = surahs.find { it.number == bm.surahNumber }
+                                    Surface(
+                                        onClick = {
+                                            scrollTargetVerse = bm.verseNumber
+                                            selectedSurahNumber = bm.surahNumber
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = SanctuaryPalette.Surface,
+                                        border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("saved_ayah_bookmark_${bm.surahNumber}_${bm.verseNumber}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OrnamentalNumberBadge(
+                                                number = bm.surahNumber,
+                                                ringColor = SanctuaryPalette.GoldBright,
+                                                textColor = SanctuaryPalette.GoldSoft
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = sMeta?.let {
+                                                        if (appLang == "am") it.nameAmharic else it.nameEnglish
+                                                    } ?: "Surah ${bm.surahNumber}",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 15.sp,
+                                                    color = SanctuaryPalette.TextPrimary
+                                                )
+                                                Text(
+                                                    text = when (appLang) {
+                                                        "am" -> "አያ ${bm.verseNumber}"
+                                                        "ar" -> "الآية ${toArabicDigits(bm.verseNumber)}"
+                                                        else -> "Ayah ${bm.verseNumber}"
+                                                    },
+                                                    fontSize = 12.5.sp,
+                                                    color = SanctuaryPalette.GoldBright
+                                                )
+                                            }
+                                            if (sMeta != null) {
+                                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                    Text(
+                                                        text = sMeta.nameArabic,
+                                                        fontFamily = QuranArabicFontFamily,
+                                                        fontSize = 18.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = SanctuaryPalette.GoldSoft
+                                                    )
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    viewModel.toggleBookmark(bm.surahNumber, bm.verseNumber, true)
+                                                },
+                                                modifier = Modifier.testTag("remove_ayah_bookmark_${bm.surahNumber}_${bm.verseNumber}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DeleteOutline,
+                                                    contentDescription = "Remove bookmark",
+                                                    tint = SanctuaryPalette.TextSecondary
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1332,7 +1538,20 @@ private fun QuranTranslationFlow(
                         CircularProgressIndicator(color = SanctuaryPalette.GoldBright)
                     }
                 } else {
+                    val listState = rememberLazyListState()
+                    val showBismillahBanner = surahNum != 1 && surahNum != 9
+                    LaunchedEffect(surahNum, scrollTargetVerse, loadedVerses) {
+                        val target = scrollTargetVerse ?: return@LaunchedEffect
+                        val verseIdx = loadedVerses.indexOfFirst { it.verseNumber == target }
+                        if (verseIdx >= 0) {
+                            val headerOffset = (if (isTranslatingOnline || onlineError != null) 1 else 0) +
+                                (if (showBismillahBanner) 1 else 0)
+                            listState.scrollToItem(verseIdx + headerOffset)
+                            scrollTargetVerse = null
+                        }
+                    }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1380,7 +1599,7 @@ private fun QuranTranslationFlow(
                             }
                         }
 
-                        if (surahNum != 9) {
+                        if (showBismillahBanner) {
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
@@ -1759,8 +1978,8 @@ private fun optimizeMushafBlockFit(
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = mushafTypeface
     }
-    val minSp = (baseFontSp - 2.6f).coerceAtLeast(14.5f)
-    val maxSp = (baseFontSp + 2.6f).coerceAtMost(25.5f)
+    val minSp = (baseFontSp - 3.6f).coerceAtLeast(14.5f)
+    val maxSp = (baseFontSp + 3.6f).coerceAtMost(27.0f)
 
     var bestSp = baseFontSp
     var bestFill = 0f
@@ -1797,24 +2016,26 @@ private fun optimizeMushafBlockFit(
         }
 
         val lines = layout.lineCount
-        val fitsHeight = layout.height <= maxHeightPx * 1.03f
+        val fitsHeight = layout.height <= maxHeightPx * 1.04f
         val lastLineFill = if (lines > 0) (layout.getLineWidth(lines - 1) / widthPx.toFloat()).coerceIn(0f, 1.05f) else 0f
 
         if (fitsHeight || candidateSp <= minSp + 0.05f) {
             var score = 0f
-            // Heavily reward full last lines (eliminates orphan 1–3 word lines!)
+            // Strongly reward full last lines and heavily penalize short 1-3 word orphan lines
             score += when {
                 lines <= 1 -> 0f
-                lastLineFill >= 0.84f -> 120f - kotlin.math.abs(0.95f - lastLineFill) * 60f
-                lastLineFill >= 0.72f -> 75f + (lastLineFill - 0.72f) * 200f
-                else -> lastLineFill * 60f
+                lastLineFill >= 0.82f -> 180f - kotlin.math.abs(0.95f - lastLineFill) * 50f
+                lastLineFill >= 0.62f -> 110f + (lastLineFill - 0.62f) * 280f
+                lastLineFill < 0.45f -> -120f + lastLineFill * 100f
+                else -> lastLineFill * 50f
             }
             // Prefer exact printed Mushaf line count (15 full lines or 13 + banner + Bismillah)
             if (targetLines != null && lines == targetLines) {
-                score += 28f
+                score += 24f
             }
-            // Prefer staying close to the natural page baseFontSp for visual consistency
-            score -= kotlin.math.abs(candidateSp - baseFontSp) * 6f
+            // Gentle preference for fuller page height usage and natural baseFontSp
+            score += (layout.height / maxHeightPx.coerceAtLeast(1f)).coerceAtMost(1.0f) * 18f
+            score -= kotlin.math.abs(candidateSp - baseFontSp) * 4.5f
 
             if (score > bestScore) {
                 bestScore = score
@@ -1823,10 +2044,10 @@ private fun optimizeMushafBlockFit(
                 bestLines = lines
             }
         }
-        candidateSp -= 0.25f
+        candidateSp -= 0.2f
     }
 
-    val forceJustifyLast = bestLines > 1 && bestFill >= 0.72f
+    val forceJustifyLast = bestLines > 1 && bestFill >= 0.62f
     val finalSsb = buildMushafSpannable(
         surahNumber = surahNumber,
         ayahs = ayahs,
@@ -1836,6 +2057,11 @@ private fun optimizeMushafBlockFit(
         forceJustifyLastLine = forceJustifyLast
     )
     return MushafFitResult(fontSp = bestSp, spannable = finalSsb)
+}
+
+private fun isDivineRedWord(rawWord: String): Boolean {
+    val clean = stripDiacritics(rawWord)
+    return clean.isNotEmpty() && clean in divineRedExactWords
 }
 
 private fun buildMushafSpannable(
@@ -1857,8 +2083,10 @@ private fun buildMushafSpannable(
             val start = ssb.length
             ssb.append(word)
             val end = ssb.length
-            val color = if (stripDiacritics(word.trim()) in divineRedExactWords) redColorInt else inkColorInt
-            ssb.setSpan(ForegroundColorSpan(color), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (end > start) {
+                val color = if (isDivineRedWord(word)) redColorInt else inkColorInt
+                ssb.setSpan(ForegroundColorSpan(color), start, end, Spannable.SPAN_INCLUSIVE_EXCLUSIVE)
+            }
             if (wIdx < words.lastIndex) {
                 ssb.append(" ")
             }
@@ -1885,7 +2113,7 @@ private fun buildMushafSpannable(
     }
 
     // Invisible 1dp trailing line lets Android's INTER_WORD justification flush the final
-    // visible Quran line completely edge-to-edge once it already fills >= 72% of width.
+    // visible Quran line completely edge-to-edge once it already fills >= 62% of width.
     if (forceJustifyLastLine) {
         val tailStart = ssb.length
         ssb.append("\n\u200B")
@@ -2004,8 +2232,8 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
                 surah.nameArabic.length >= 10 -> (bannerW.value * 0.056f).coerceIn(18f, 25f)
                 else -> (bannerW.value * 0.066f).coerceIn(20f, 29f)
             }
-            val medLabelSp = (bannerW.value * 0.020f).coerceIn(6.5f, 9f)
-            val medNumSp = (bannerW.value * 0.025f).coerceIn(8f, 11.5f)
+            val medLabelSp = (bannerW.value * 0.025f).coerceIn(8.0f, 11.0f)
+            val medNumSp = (bannerW.value * 0.032f).coerceIn(10.5f, 14.0f)
 
             AsyncImage(
                 model = R.drawable.img_surah_banner_slim,
@@ -2018,8 +2246,8 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
             // Left circular medallion: verse count (آياتها) — pixel-centered at x=0.165
             Box(
                 modifier = Modifier
-                    .offset(x = bannerW * 0.122f)
-                    .width(bannerW * 0.086f)
+                    .offset(x = bannerW * 0.117f)
+                    .width(bannerW * 0.096f)
                     .fillMaxHeight(),
                 contentAlignment = Alignment.Center
             ) {
@@ -2030,7 +2258,7 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
                         fontSize = medLabelSp.sp,
                         lineHeight = (medLabelSp + 1f).sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF2B2118),
+                        color = Color(0xFF1F160E),
                         maxLines = 1,
                         style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                     )
@@ -2039,8 +2267,8 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
                         fontFamily = QuranArabicFontFamily,
                         fontSize = medNumSp.sp,
                         lineHeight = (medNumSp + 1f).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF141414),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0E0E0E),
                         maxLines = 1,
                         style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                     )
@@ -2075,8 +2303,8 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
             // Right circular medallion: Surah number / order (ترتيبها) — pixel-centered at x=0.835
             Box(
                 modifier = Modifier
-                    .offset(x = bannerW * 0.792f)
-                    .width(bannerW * 0.086f)
+                    .offset(x = bannerW * 0.787f)
+                    .width(bannerW * 0.096f)
                     .fillMaxHeight(),
                 contentAlignment = Alignment.Center
             ) {
@@ -2087,7 +2315,7 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
                         fontSize = medLabelSp.sp,
                         lineHeight = (medLabelSp + 1f).sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF2B2118),
+                        color = Color(0xFF1F160E),
                         maxLines = 1,
                         style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                     )
@@ -2096,8 +2324,8 @@ private fun ClassicalSurahBanner(surah: SurahMetadata) {
                         fontFamily = QuranArabicFontFamily,
                         fontSize = medNumSp.sp,
                         lineHeight = (medNumSp + 1f).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF141414),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0E0E0E),
                         maxLines = 1,
                         style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                     )
