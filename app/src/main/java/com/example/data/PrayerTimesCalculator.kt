@@ -120,6 +120,6 @@ object PrayerTimesCalculator {
         val minutes = Math.rint((h - Math.floor(h)) * 60.0).toInt()
         val finalHour = if (minutes == 60) Math.floor(h).toInt() + 1 else Math.floor(h).toInt()
         val finalMinutes = if (minutes == 60) 0 else minutes
-        return String.format("%02d:%02d", finalHour % 24, finalMinutes)
+        return String.format(java.util.Locale.US, "%02d:%02d", finalHour % 24, finalMinutes)
     }
 }

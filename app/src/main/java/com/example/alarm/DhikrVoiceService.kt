@@ -45,7 +45,7 @@ class DhikrVoiceService : Service() {
         const val EXTRA_IS_PREVIEW = "extra_is_preview"
 
         private const val CHANNEL_ID = "dhikr_voice_reminder_v2"
-        private const val NOTIFICATION_ID = 7802
+        private const val NOTIFICATION_ID = 7803
         private const val SAFETY_TIMEOUT_MS = 300_000L // 5 min (covers 90s recitation x 3)
         private const val REPEAT_GAP_MS = 700L
 
@@ -288,9 +288,9 @@ class DhikrVoiceService : Service() {
             else -> "Dhikr Reminder • ${item.latin}"
         }
         val body = when (appLang) {
-            "am" -> "${item.arabic}\n${item.amharicMeaning}"
-            "ar" -> item.arabic
-            else -> "${item.arabic}\n${item.englishMeaning}"
+            "am" -> "${item.arabic}\n${item.amharicTranslit}\nትርጉም: ${item.amharicMeaning}"
+            "ar" -> "${item.arabic}\n${item.amharicMeaning}"
+            else -> "${item.arabic}\n${item.amharicMeaning}\n${item.englishMeaning}"
         }
 
         val openIntent = Intent(this, MainActivity::class.java).apply {

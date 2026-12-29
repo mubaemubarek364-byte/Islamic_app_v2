@@ -55,7 +55,7 @@ object QuranAudioCacheManager {
 
     fun getBundledAssetPath(surahNumber: Int): String? {
         return if (_bundledSurahs.value.contains(surahNumber)) {
-            "$BUNDLED_ASSETS_DIR/${String.format("%03d", surahNumber)}.mp3"
+            "$BUNDLED_ASSETS_DIR/${String.format(java.util.Locale.US, "%03d", surahNumber)}.mp3"
         } else {
             null
         }
@@ -67,7 +67,7 @@ object QuranAudioCacheManager {
 
     fun getFile(context: Context, reciterId: String, surahNumber: Int): File {
         val dir = File(rootDir(context), reciterId)
-        val padded = String.format("%03d", surahNumber)
+        val padded = String.format(java.util.Locale.US, "%03d", surahNumber)
         return File(dir, "$padded.mp3")
     }
 

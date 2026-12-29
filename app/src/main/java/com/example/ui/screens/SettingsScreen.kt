@@ -736,54 +736,239 @@ fun SettingsScreen(
                             onClick = { showVoiceDhikrDialog = true }
                         )
 
-                        // Optional Exact Alarm permission prompt on Android 12+
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val alarmMgr = remember(context) {
-                                context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                        // Live multi-day Adhan & Iqamah alarm status + Android reliability checks
+                        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                        var statusTick by remember { mutableIntStateOf(0) }
+                        DisposableEffect(lifecycleOwner) {
+                            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                    statusTick++
+                                }
                             }
-                            if (!alarmMgr.canScheduleExactAlarms()) {
-                                SectionDivider()
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
+                            lifecycleOwner.lifecycle.addObserver(observer)
+                            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                        }
+                        val alarmStatus = remember(
+                            statusTick,
+                            autoAdhanEnabled,
+                            adhanEnabledMap,
+                            fajrEqamaWait,
+                            dhuhrEqamaWait,
+                            asrEqamaWait,
+                            maghribEqamaWait,
+                            ishaEqamaWait,
+                            jumuahEqamaWait
+                        ) {
+                            AdhanAlarmScheduler.getScheduledStatus(context)
+                        }
+
+                        if (alarmStatus.autoAdhanEnabled) {
+                            SectionDivider()
+                            val statusColor = if (alarmStatus.exactAlarmGranted && alarmStatus.armedAdhanCount > 0) {
+                                Color(0xFF34D399)
+                            } else {
+                                SettingsPalette.Warning
+                            }
+                            val nextText = if (alarmStatus.nextAlarmTimeMs != null && !alarmStatus.nextAlarmPrayer.isNullOrBlank()) {
+                                val fmt = java.text.SimpleDateFormat("EEE hh:mm a", java.util.Locale.US)
+                                val kindLabel = when {
+                                    alarmStatus.nextAlarmIsIqamah && appLang == "am" -> "ኢቃማ"
+                                    alarmStatus.nextAlarmIsIqamah -> "Iqamah"
+                                    appLang == "am" -> "አዛን"
+                                    else -> "Adhan"
+                                }
+                                "$kindLabel: ${alarmStatus.nextAlarmPrayer} (${fmt.format(java.util.Date(alarmStatus.nextAlarmTimeMs))})"
+                            } else {
+                                ""
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AlarmOn,
+                                    contentDescription = null,
+                                    tint = statusColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (appLang) {
+                                            "am" -> "የተዘጋጁ: ${alarmStatus.enabledDailyCount}/5 ሶላቶች • በሳምንት 7 ቀን ቀጣይነት ያለው (${alarmStatus.armedAdhanCount} አዛን • ${alarmStatus.armedIqamahCount} ኢቃማ)"
+                                            "ar" -> "جاهز: ${alarmStatus.enabledDailyCount}/5 صلوات • 7 أيام متجددة تلقائياً (${alarmStatus.armedAdhanCount} أذان • ${alarmStatus.armedIqamahCount} إقامة)"
+                                            else -> "Armed: ${alarmStatus.enabledDailyCount}/5 prayers • Full 7-day auto-rolling week (${alarmStatus.armedAdhanCount} Adhan • ${alarmStatus.armedIqamahCount} Iqamah)"
+                                        },
+                                        color = statusColor,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (nextText.isNotBlank()) {
+                                        Text(
+                                            text = if (appLang == "am") "ቀጣይ ማንቂያ • $nextText" else "Next alert • $nextText",
+                                            color = SettingsPalette.TextSecondary,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Exact Alarm permission prompt on Android 12+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmStatus.exactAlarmGranted) {
+                            SectionDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        try {
+                                            val intent = Intent(
+                                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+                                            ).apply {
+                                                data = Uri.parse("package:${context.packageName}")
+                                            }
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .testTag("enable_exact_alarm_row"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = SettingsPalette.Warning,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "ትክክለኛ ሰዓት አዛን ፍቃድ አብራ (Exact Alarm)"
+                                        "ar" -> "تفعيل إذن المنبه الدقيق للأذان"
+                                        else -> "Enable Exact Alarm permission"
+                                    },
+                                    color = SettingsPalette.Warning,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = SettingsPalette.Warning
+                                )
+                            }
+                        }
+
+                        // Battery optimization prompt (Play-Policy-safe standard Settings intent)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !alarmStatus.batteryUnrestricted) {
+                            SectionDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                            )
+                                        } catch (_: Exception) {
                                             try {
-                                                val intent = Intent(
-                                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
-                                                ).apply {
-                                                    data = Uri.parse("package:${context.packageName}")
-                                                }
-                                                context.startActivity(intent)
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                        data = Uri.parse("package:${context.packageName}")
+                                                    }
+                                                )
                                             } catch (_: Exception) {
                                             }
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = SettingsPalette.Warning,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .testTag("battery_optimization_row"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.BatteryAlert,
+                                    contentDescription = null,
+                                    tint = SettingsPalette.Warning,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = when (appLang) {
-                                            "am" -> "ትክክለኛ ሰዓት አዛን ፍቃድ አብራ (Exact Alarm)"
-                                            "ar" -> "تفعيل إذن المنبه الدقيق للأذان"
-                                            else -> "Enable Exact Alarm permission"
+                                            "am" -> "ባትሪ ቆጣቢ አዛንን እንዳያቆመው አስተካክል"
+                                            "ar" -> "إلغاء تقييد البطارية لضمان عمل الأذان"
+                                            else -> "Allow Unrestricted Battery for Adhan"
                                         },
                                         color = SettingsPalette.Warning,
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
+                                        fontWeight = FontWeight.SemiBold
                                     )
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = null,
-                                        tint = SettingsPalette.Warning
+                                    Text(
+                                        text = when (appLang) {
+                                            "am" -> "ነገም ሁሉም አዛኖች በሰዓቱ እንዲደውሉ አፑን Unrestricted ያድርጉት"
+                                            "ar" -> "اختر «غير مقيد» ليعمل الأذان يومياً بدون توقف"
+                                            else -> "Prevents phone sleep from skipping tomorrow's Adhan"
+                                        },
+                                        color = SettingsPalette.TextSecondary,
+                                        fontSize = 11.5.sp
                                     )
                                 }
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = SettingsPalette.Warning
+                                )
+                            }
+                        }
+
+                        // Full-screen intent permission prompt on Android 14+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !alarmStatus.fullScreenIntentAllowed) {
+                            SectionDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        try {
+                                            val intent = Intent(
+                                                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
+                                            ).apply {
+                                                data = Uri.parse("package:${context.packageName}")
+                                            }
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .testTag("full_screen_intent_row"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = SettingsPalette.Warning,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = when (appLang) {
+                                        "am" -> "የሙሉ ስክሪን አዛን ማሳያ ፍቃድ አብራ"
+                                        "ar" -> "تفعيل عرض الأذان على كامل الشاشة"
+                                        else -> "Enable Full-Screen Adhan Alert"
+                                    },
+                                    color = SettingsPalette.Warning,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = SettingsPalette.Warning
+                                )
                             }
                         }
                     }

@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -25,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.alarm.DhikrReminderScheduler
 import com.example.alarm.DhikrVoiceService
 import com.example.data.DhikrItem
@@ -40,10 +51,15 @@ import com.example.data.DhikrLibrary
 import com.example.ui.IslamicViewModel
 import com.example.ui.theme.QuranArabicFontFamily
 import com.example.ui.theme.SanctuaryPalette
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Dedicated standalone screen for the 40 offline real human-voice Hisn al-Muslim
- * Azkar and periodic voice reminders — accessible directly from the Home bar.
+ * Azkar with full Amharic translations and a transparent, timezone-aware reminder schedule.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +69,7 @@ fun AzkarScreen(
 ) {
     BackHandler { onBack() }
 
+    val context = LocalContext.current
     val appLang by viewModel.appLanguage.collectAsState()
     val enabled by viewModel.dhikrReminderEnabled.collectAsState()
     val intervalMinutes by viewModel.dhikrIntervalMinutes.collectAsState()
@@ -63,8 +80,13 @@ fun AzkarScreen(
 
     val playingDhikrId by DhikrVoiceService.playingDhikrId.collectAsState()
     val isPlaying by DhikrVoiceService.isPlaying.collectAsState()
+    val nextTriggerMs by DhikrReminderScheduler.nextTriggerMs.collectAsState()
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = 40 Azkar, 1 = Reminder Settings
+    LaunchedEffect(enabled) {
+        DhikrReminderScheduler.ensureScheduled(context)
+    }
+
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = 40 Azkar, 1 = Schedule
     var selectedCategory by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -81,7 +103,7 @@ fun AzkarScreen(
                     Column {
                         Text(
                             text = when (appLang) {
-                                "am" -> "አስታዋሽ • 40 አዝካር"
+                                "am" -> "አዝካር እና የድምፅ አስታዋሽ"
                                 "ar" -> "الأذكار والتذكير"
                                 else -> "Azkar & Reminders"
                             },
@@ -91,9 +113,9 @@ fun AzkarScreen(
                         )
                         Text(
                             text = when (appLang) {
-                                "am" -> if (enabled) "በርቷል • በየ $intervalMinutes ደቂቃ ($activeCount)" else "የሰው ድምፅ (ኦፍላይን) • 40 ዚክሮች"
-                                "ar" -> if (enabled) "مفعّل • كل $intervalMinutes دقيقة ($activeCount)" else "صوت بشري بدون إنترنت • 40 ذكر"
-                                else -> if (enabled) "Active • Every $intervalMinutes min ($activeCount)" else "Real human voice • 40 Azkar"
+                                "am" -> if (enabled) "በርቷል • በየ ${DhikrReminderScheduler.formatIntervalLabel(intervalMinutes, "am")} ($activeCount ዚክር)" else "40 ዚክሮች • ከአማርኛ ትርጉም ጋር"
+                                "ar" -> if (enabled) "مفعّل • كل ${DhikrReminderScheduler.formatIntervalLabel(intervalMinutes, "ar")} ($activeCount)" else "صوت بشري بدون إنترنت • 40 ذكراً"
+                                else -> if (enabled) "Active • Every ${DhikrReminderScheduler.formatIntervalLabel(intervalMinutes, "en")} ($activeCount)" else "40 Azkar • Arabic & Amharic"
                             },
                             color = SanctuaryPalette.TextSecondary,
                             fontSize = 11.5.sp
@@ -185,11 +207,11 @@ fun AzkarScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(
                                     text = when (appLang) {
-                                        "am" -> "ሰዓትና ማስታወሻ"
-                                        "ar" -> "الوقت والتكرار"
+                                        "am" -> "የጊዜ ሰሌዳ"
+                                        "ar" -> "الجدول الزمني"
                                         else -> "Schedule"
                                     },
                                     fontWeight = FontWeight.Bold,
@@ -208,7 +230,7 @@ fun AzkarScreen(
                         selectedIds = selectedIds,
                         playingDhikrId = playingDhikrId,
                         isPlaying = isPlaying,
-                        bottomExtraPadding = if (currentlyPlayingItem != null) 84.dp else 16.dp,
+                        bottomExtraPadding = if (currentlyPlayingItem != null) 88.dp else 18.dp,
                         onCategoryChange = { selectedCategory = it },
                         onSearchChange = { searchQuery = it },
                         onToggleId = { viewModel.toggleDhikrSelected(it) },
@@ -231,14 +253,17 @@ fun AzkarScreen(
                         activeHoursOnly = activeHoursOnly,
                         randomOrder = randomOrder,
                         activeCount = activeCount,
+                        selectedIds = selectedIds,
+                        nextTriggerMs = nextTriggerMs,
                         isPlaying = isPlaying,
-                        bottomExtraPadding = if (currentlyPlayingItem != null) 84.dp else 20.dp,
+                        bottomExtraPadding = if (currentlyPlayingItem != null) 88.dp else 24.dp,
                         onToggleEnabled = { viewModel.setDhikrReminderEnabled(it) },
                         onSelectInterval = { viewModel.setDhikrIntervalMinutes(it) },
                         onSelectRepeatCount = { viewModel.setDhikrRepeatCount(it) },
                         onToggleActiveHours = { viewModel.setDhikrActiveHoursOnly(it) },
                         onToggleRandom = { viewModel.setDhikrRandomOrder(it) },
                         onTestVoice = { viewModel.speakDhikrNow(null) },
+                        onPlayNextItem = { itemId -> viewModel.speakDhikrNow(itemId) },
                         onStopVoice = { viewModel.stopDhikrVoice() },
                         onOpenLibrary = { activeTab = 0 }
                     )
@@ -294,12 +319,8 @@ fun AzkarScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (appLang == "am") {
-                                        "${playing.amharicTranslit} • በመጫወት ላይ"
-                                    } else {
-                                        "${playing.latin} • Playing"
-                                    },
-                                    color = SanctuaryPalette.TextSecondary,
+                                    text = "${playing.amharicTranslit} — ${playing.amharicMeaning}",
+                                    color = SanctuaryPalette.TextPrimary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -351,16 +372,16 @@ private fun ColumnScope.AzkarLibraryContent(
 ) {
     val allActive = selectedIds.isEmpty()
     val filteredList = remember(selectedCategory, searchQuery) {
-        val q = searchQuery.trim().lowercase()
+        val q = searchQuery.trim().lowercase(Locale.US)
         DhikrLibrary.allDhikr.filter { item ->
             val catMatch = selectedCategory == "All" || item.category == selectedCategory
             val qMatch = q.isEmpty() ||
                 item.arabic.contains(q) ||
-                item.latin.lowercase().contains(q) ||
-                item.amharicTranslit.lowercase().contains(q) ||
-                item.amharicMeaning.lowercase().contains(q) ||
-                item.englishMeaning.lowercase().contains(q) ||
-                item.category.lowercase().contains(q)
+                item.latin.lowercase(Locale.US).contains(q) ||
+                item.amharicTranslit.lowercase(Locale.US).contains(q) ||
+                item.amharicMeaning.lowercase(Locale.US).contains(q) ||
+                item.englishMeaning.lowercase(Locale.US).contains(q) ||
+                item.category.lowercase(Locale.US).contains(q)
             catMatch && qMatch
         }
     }
@@ -383,7 +404,7 @@ private fun ColumnScope.AzkarLibraryContent(
                         text = when (appLang) {
                             "am" -> "ዚክር ፈልግ (አማርኛ / Arabic / English)..."
                             "ar" -> "ابحث في 40 ذكراً..."
-                            else -> "Search 40 Azkar..."
+                            else -> "Search Azkar (Amharic / Arabic / English)..."
                         },
                         fontSize = 13.sp,
                         color = SanctuaryPalette.TextSecondary
@@ -423,7 +444,11 @@ private fun ColumnScope.AzkarLibraryContent(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text(if (appLang == "am") "ሁሉም (40)" else "All (40)", fontSize = 11.sp, color = SanctuaryPalette.GoldBright)
+                    Text(
+                        text = if (appLang == "am") "ሁሉም (40)" else "All (40)",
+                        fontSize = 11.5.sp,
+                        color = SanctuaryPalette.GoldBright
+                    )
                 }
                 OutlinedButton(
                     onClick = onClearAll,
@@ -431,13 +456,22 @@ private fun ColumnScope.AzkarLibraryContent(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text(if (appLang == "am") "አንዱን ብቻ" else "1 Only", fontSize = 11.sp, color = SanctuaryPalette.TextSecondary)
+                    Text(
+                        text = if (appLang == "am") "#1 ብቻ" else "Only #1",
+                        fontSize = 11.5.sp,
+                        color = SanctuaryPalette.TextSecondary
+                    )
                 }
                 DhikrLibrary.categories.forEach { cat ->
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { onCategoryChange(cat) },
-                        label = { Text(cat, fontSize = 11.sp) },
+                        label = {
+                            Text(
+                                text = DhikrReminderScheduler.formatCategoryLabel(cat, appLang),
+                                fontSize = 11.5.sp
+                            )
+                        },
                         modifier = Modifier.heightIn(min = 48.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = SanctuaryPalette.Gold,
@@ -455,7 +489,7 @@ private fun ColumnScope.AzkarLibraryContent(
                 .fillMaxWidth()
                 .weight(1f),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = bottomExtraPadding),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(filteredList, key = { it.id }) { item ->
                 val isChecked = allActive || selectedIds.contains(item.id)
@@ -480,91 +514,120 @@ private fun ColumnScope.AzkarLibraryContent(
                         .fillMaxWidth()
                         .clickable { onPlayToggle(item) }
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Checkbox(
-                            checked = isChecked,
-                            onCheckedChange = { onToggleId(item.id) },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = SanctuaryPalette.Gold,
-                                checkmarkColor = SanctuaryPalette.TextOnGold,
-                                uncheckedColor = SanctuaryPalette.TextSecondary
-                            )
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 6.dp)
+                        // Header Row: Checkbox + Number/Category/Count + Play Button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${item.id}. ${item.arabic}",
-                                fontFamily = QuranArabicFontFamily,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SanctuaryPalette.GoldSoft,
-                                lineHeight = 26.sp
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = { onToggleId(item.id) },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = SanctuaryPalette.Gold,
+                                    checkmarkColor = SanctuaryPalette.TextOnGold,
+                                    uncheckedColor = SanctuaryPalette.TextSecondary
+                                )
                             )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = when (appLang) {
-                                    "am" -> "${item.amharicTranslit}\n${item.amharicMeaning}"
-                                    "ar" -> item.englishMeaning
-                                    else -> "${item.latin}\n${item.englishMeaning}"
-                                },
-                                fontSize = 12.sp,
-                                color = SanctuaryPalette.TextPrimary,
-                                lineHeight = 16.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(5.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = SanctuaryPalette.EmeraldMid
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = SanctuaryPalette.EmeraldMid
-                                ) {
-                                    Text(
-                                        text = item.category,
-                                        color = SanctuaryPalette.GoldBright,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
                                 Text(
-                                    text = "${item.durationSec}s • ${if (appLang == "am") "የሰው ድምፅ" else "Human Voice"}",
-                                    color = SanctuaryPalette.TextSecondary,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
+                                    text = "#${item.id} • ${DhikrReminderScheduler.formatCategoryLabel(item.category, appLang)}",
+                                    color = SanctuaryPalette.GoldBright,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-                        }
-                        IconButton(
-                            onClick = { onPlayToggle(item) },
-                            modifier = Modifier.testTag("azkar_play_${item.id}")
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isThisPlaying) SanctuaryPalette.Gold else SanctuaryPalette.GoldSubtleBg
-                                    ),
-                                contentAlignment = Alignment.Center
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${item.durationSec}s • ${item.recommendedCount}×",
+                                color = SanctuaryPalette.TextSecondary,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { onPlayToggle(item) },
+                                modifier = Modifier.testTag("azkar_play_${item.id}")
                             ) {
-                                Icon(
-                                    imageVector = if (isThisPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                    contentDescription = if (isThisPlaying) "Stop" else "Play ${item.latin}",
-                                    tint = if (isThisPlaying) SanctuaryPalette.TextOnGold else SanctuaryPalette.GoldBright,
-                                    modifier = Modifier.size(22.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isThisPlaying) SanctuaryPalette.Gold else SanctuaryPalette.GoldSubtleBg
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isThisPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                        contentDescription = if (isThisPlaying) "Stop" else "Play ${item.latin}",
+                                        tint = if (isThisPlaying) SanctuaryPalette.TextOnGold else SanctuaryPalette.GoldBright,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Arabic Text (Full, RTL-friendly)
+                        Text(
+                            text = item.arabic,
+                            fontFamily = QuranArabicFontFamily,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SanctuaryPalette.GoldSoft,
+                            lineHeight = 30.sp,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp)
+                        )
+
+                        // Amharic Transliteration (ALWAYS shown clearly!)
+                        Text(
+                            text = item.amharicTranslit,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFE8F5E9),
+                            lineHeight = 19.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp)
+                        )
+
+                        // Full Amharic Meaning Box (NEVER truncated, ALWAYS visible in all languages!)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SanctuaryPalette.DeepNight.copy(alpha = 0.65f),
+                            border = BorderStroke(0.6.dp, SanctuaryPalette.GoldBorder.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "ትርጉም፡ ${item.amharicMeaning}",
+                                    fontSize = 12.5.sp,
+                                    color = SanctuaryPalette.TextPrimary,
+                                    lineHeight = 19.sp
                                 )
+                                if (appLang == "en") {
+                                    Text(
+                                        text = item.englishMeaning,
+                                        fontSize = 11.5.sp,
+                                        color = SanctuaryPalette.TextSecondary,
+                                        lineHeight = 16.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -583,6 +646,8 @@ private fun ColumnScope.AzkarScheduleContent(
     activeHoursOnly: Boolean,
     randomOrder: Boolean,
     activeCount: Int,
+    selectedIds: Set<Int>,
+    nextTriggerMs: Long,
     isPlaying: Boolean,
     bottomExtraPadding: Dp,
     onToggleEnabled: (Boolean) -> Unit,
@@ -591,9 +656,95 @@ private fun ColumnScope.AzkarScheduleContent(
     onToggleActiveHours: (Boolean) -> Unit,
     onToggleRandom: (Boolean) -> Unit,
     onTestVoice: () -> Unit,
+    onPlayNextItem: (Int) -> Unit,
     onStopVoice: () -> Unit,
     onOpenLibrary: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowTick = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                DhikrReminderScheduler.ensureScheduled(context)
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val effectiveNextMs = remember(nextTriggerMs, enabled, resumeTick) {
+        val saved = if (nextTriggerMs > 0L) nextTriggerMs else DhikrReminderScheduler.getSavedNextTriggerMs(context)
+        if (enabled && saved > System.currentTimeMillis()) saved else 0L
+    }
+
+    val selectedTz = remember(resumeTick) { DhikrReminderScheduler.getSelectedTimeZone(context) }
+    val inQuietHoursNow = remember(nowTick, activeHoursOnly, resumeTick) {
+        DhikrReminderScheduler.isInQuietHoursNow(context)
+    }
+
+    val exactAlarmGranted = remember(resumeTick) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.canScheduleExactAlarms()
+        } else {
+            true
+        }
+    }
+
+    val nextDhikrPreview = remember(selectedIds, enabled, nowTick) {
+        DhikrReminderScheduler.peekNextDhikr(context)
+    }
+
+    val nextTimeLabel = remember(effectiveNextMs, nowTick, selectedTz, appLang) {
+        if (effectiveNextMs <= 0L) return@remember ""
+        val calNow = Calendar.getInstance(selectedTz).apply { timeInMillis = nowTick }
+        val calNext = Calendar.getInstance(selectedTz).apply { timeInMillis = effectiveNextMs }
+        val sameDay = calNow.get(Calendar.YEAR) == calNext.get(Calendar.YEAR) &&
+            calNow.get(Calendar.DAY_OF_YEAR) == calNext.get(Calendar.DAY_OF_YEAR)
+        val tomorrowCal = (calNow.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val isTomorrow = tomorrowCal.get(Calendar.YEAR) == calNext.get(Calendar.YEAR) &&
+            tomorrowCal.get(Calendar.DAY_OF_YEAR) == calNext.get(Calendar.DAY_OF_YEAR)
+
+        val dayWord = when {
+            sameDay && appLang == "am" -> "ዛሬ"
+            sameDay && appLang == "ar" -> "اليوم"
+            sameDay -> "Today"
+            isTomorrow && appLang == "am" -> "ነገ"
+            isTomorrow && appLang == "ar" -> "غداً"
+            isTomorrow -> "Tomorrow"
+            else -> SimpleDateFormat("EEE", Locale.US).apply { timeZone = selectedTz }.format(Date(effectiveNextMs))
+        }
+        val timeFmt = SimpleDateFormat("hh:mm a", Locale.US).apply { timeZone = selectedTz }
+        val formattedTime = timeFmt.format(Date(effectiveNextMs))
+
+        val diffMin = ((effectiveNextMs - nowTick).coerceAtLeast(0L) + 59_999L) / 60_000L
+        val remainingText = when {
+            diffMin >= 60 -> {
+                val h = diffMin / 60
+                val m = diffMin % 60
+                if (appLang == "am") {
+                    if (m > 0) "ከ $h ሰዓት $m ደቂቃ በኋላ" else "ከ $h ሰዓት በኋላ"
+                } else {
+                    if (m > 0) "in ${h}h ${m}m" else "in ${h}h"
+                }
+            }
+            else -> if (appLang == "am") "ከ $diffMin ደቂቃ በኋላ" else "in $diffMin min"
+        }
+
+        "$dayWord $formattedTime • $remainingText"
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
@@ -601,44 +752,127 @@ private fun ColumnScope.AzkarScheduleContent(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = bottomExtraPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Real Human Voice Verified Banner
+        // LIVE NEXT REMINDER SUMMARY CARD (Crystal clear!)
         item {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = SanctuaryPalette.EmeraldMid,
-                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorderStrong)
+                shape = RoundedCornerShape(18.dp),
+                color = if (enabled) SanctuaryPalette.EmeraldMid else SanctuaryPalette.Surface,
+                border = BorderStroke(
+                    1.2.dp,
+                    if (enabled) SanctuaryPalette.Gold else SanctuaryPalette.GoldBorder
+                )
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Verified,
-                        contentDescription = null,
-                        tint = SanctuaryPalette.GoldBright,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = when (appLang) {
-                                "am" -> "40 እውነተኛ የሰው ድምፅ አዝካር (ኦፍላይን)"
-                                "ar" -> "40 ذكراً بصوت بشري حقيقي (حصن المسلم)"
-                                else -> "40 Real Human-Voice Azkar (Offline)"
-                            },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = SanctuaryPalette.GoldSoft
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (enabled) Icons.Default.AlarmOn else Icons.Default.NotificationsOff,
+                                contentDescription = null,
+                                tint = if (enabled) Color(0xFF34D399) else SanctuaryPalette.TextSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = when (appLang) {
+                                    "am" -> if (enabled) "አስታዋሹ በርቷል" else "አስታዋሹ ጠፍቷል"
+                                    "ar" -> if (enabled) "التذكير مفعّل" else "التذكير متوقف"
+                                    else -> if (enabled) "Reminder Active" else "Reminder Off"
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = if (enabled) Color(0xFF34D399) else SanctuaryPalette.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = onToggleEnabled,
+                            modifier = Modifier.testTag("azkar_master_switch"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = SanctuaryPalette.TextOnGold,
+                                checkedTrackColor = SanctuaryPalette.Gold,
+                                uncheckedThumbColor = SanctuaryPalette.TextSecondary,
+                                uncheckedTrackColor = SanctuaryPalette.DeepNight,
+                                uncheckedBorderColor = SanctuaryPalette.GoldBorder
+                            )
                         )
+                    }
+
+                    if (enabled && nextTimeLabel.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SanctuaryPalette.DeepNight.copy(alpha = 0.72f),
+                            border = BorderStroke(0.8.dp, SanctuaryPalette.GoldBorderStrong),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (appLang == "am") "ቀጣይ የሚሰማው ዚክር ሰዓት" else "Next Scheduled Reminder",
+                                    fontSize = 11.sp,
+                                    color = SanctuaryPalette.TextSecondary
+                                )
+                                Text(
+                                    text = nextTimeLabel,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SanctuaryPalette.GoldBright
+                                )
+                                if (inQuietHoursNow) {
+                                    Text(
+                                        text = if (appLang == "am") {
+                                            "🌙 የሌሊት ዝምታ ሰዓት ስለሆነ ጠዋት 6:00 AM (12:00 ጠዋት) ይቀጥላል።"
+                                        } else {
+                                            "🌙 Quiet night hours active — resumes at 6:00 AM."
+                                        },
+                                        fontSize = 11.5.sp,
+                                        color = Color(0xFFFDE68A)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Plain-language summary of the active schedule rule
+                        val orderText = if (randomOrder) {
+                            if (appLang == "am") "በዘፈቀደ" else "Random"
+                        } else {
+                            if (appLang == "am") "በተራ (1→40)" else "In order (1→40)"
+                        }
+                        val hoursText = if (activeHoursOnly) {
+                            if (appLang == "am") "6:00 AM – 10:00 PM" else "6 AM – 10 PM"
+                        } else {
+                            if (appLang == "am") "24 ሰዓት" else "24 hours"
+                        }
                         Text(
-                            text = when (appLang) {
-                                "am" -> "ያለ ኢንተርኔት እና ያለ AI ድምፅ • $activeCount የተመረጡ ዚክሮች"
-                                "ar" -> "يعمل بدون إنترنت وبصوت بشري حقيقي • $activeCount ذكر"
-                                else -> "Zero internet & zero AI voice • $activeCount selected"
+                            text = if (appLang == "am") {
+                                "ሰሌዳ፡ በየ ${DhikrReminderScheduler.formatIntervalLabel(intervalMinutes, "am")} • ${repeatCount}× ድግግሞሽ • $activeCount ዚክር • $orderText • $hoursText"
+                            } else {
+                                "Plan: Every ${DhikrReminderScheduler.formatIntervalLabel(intervalMinutes, "en")} • ${repeatCount}× • $activeCount Azkar • $orderText • $hoursText"
                             },
                             fontSize = 11.5.sp,
+                            color = SanctuaryPalette.TextPrimary,
+                            lineHeight = 16.sp
+                        )
+                    } else if (!enabled) {
+                        Text(
+                            text = if (appLang == "am") {
+                                "ከላይ ያለውን ማብሪያ ሲያበሩ የቀጣዩን ዚክር ትክክለኛ ሰዓት እዚህ ያዩታል።"
+                            } else {
+                                "Toggle on above to see the exact next scheduled time and preview."
+                            },
+                            fontSize = 12.sp,
                             color = SanctuaryPalette.TextSecondary
                         )
                     }
@@ -646,58 +880,102 @@ private fun ColumnScope.AzkarScheduleContent(
             }
         }
 
-        // Master Switch
+        // Exact Alarm warning inside Schedule tab if denied on Android 12+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !exactAlarmGranted) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF3B2A09),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            try {
+                                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                            }
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFFBBF24))
+                        Text(
+                            text = if (appLang == "am") {
+                                "ትክክለኛ ሰዓት እንዲጠብቅ Exact Alarm ፍቃድን እዚህ ነክተው ያብሩ።"
+                            } else {
+                                "Tap to enable Exact Alarm permission for on-time reminders."
+                            },
+                            color = Color(0xFFFDE68A),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFFFBBF24))
+                    }
+                }
+            }
+        }
+
+        // Next Dhikr Preview Card (with full Amharic meaning!)
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = SanctuaryPalette.Surface,
-                border = BorderStroke(1.dp, if (enabled) SanctuaryPalette.Gold else SanctuaryPalette.GoldBorder)
+                border = BorderStroke(1.dp, SanctuaryPalette.GoldBorder)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = if (enabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
-                        contentDescription = null,
-                        tint = if (enabled) SanctuaryPalette.GoldBright else SanctuaryPalette.TextSecondary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text(
-                            text = when (appLang) {
-                                "am" -> "ራስ-ሰር የድምፅ አስታዋሽ አብራ"
-                                "ar" -> "تفعيل التذكير الصوتي التلقائي"
-                                else -> "Enable Auto Voice Reminders"
-                            },
+                            text = if (appLang == "am") "ቀጣይ የሚጫወተው ዚክር (#${nextDhikrPreview.id})" else "Up Next (#${nextDhikrPreview.id})",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = SanctuaryPalette.TextPrimary
+                            fontSize = 13.5.sp,
+                            color = SanctuaryPalette.GoldBright
                         )
-                        Text(
-                            text = when (appLang) {
-                                "am" -> if (enabled) "በየ $intervalMinutes ደቂቃው ዚክር ያስታውስዎታል" else "አሁን ጠፍቷል — ለመጀመር ያብሩ"
-                                "ar" -> if (enabled) "كل $intervalMinutes دقيقة" else "متوقف حالياً"
-                                else -> if (enabled) "Plays a rotating Azkar every $intervalMinutes min" else "Currently off — toggle on to start"
-                            },
-                            fontSize = 11.5.sp,
-                            color = SanctuaryPalette.TextSecondary
-                        )
+                        TextButton(
+                            onClick = { onPlayNextItem(nextDhikrPreview.id) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SanctuaryPalette.GoldBright, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (appLang == "am") "አሁን አጫውት" else "Play Now", color = SanctuaryPalette.GoldBright, fontSize = 12.sp)
+                        }
                     }
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = onToggleEnabled,
-                        modifier = Modifier.testTag("azkar_master_switch"),
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = SanctuaryPalette.TextOnGold,
-                            checkedTrackColor = SanctuaryPalette.Gold,
-                            uncheckedThumbColor = SanctuaryPalette.TextSecondary,
-                            uncheckedTrackColor = SanctuaryPalette.DeepNight,
-                            uncheckedBorderColor = SanctuaryPalette.GoldBorder
-                        )
+                    Text(
+                        text = nextDhikrPreview.arabic,
+                        fontFamily = QuranArabicFontFamily,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SanctuaryPalette.GoldSoft,
+                        lineHeight = 27.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = nextDhikrPreview.amharicTranslit,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFE8F5E9)
+                    )
+                    Text(
+                        text = "ትርጉም፡ ${nextDhikrPreview.amharicMeaning}",
+                        fontSize = 12.sp,
+                        color = SanctuaryPalette.TextPrimary,
+                        lineHeight = 18.sp
                     )
                 }
             }
@@ -721,7 +999,7 @@ private fun ColumnScope.AzkarScheduleContent(
                     ) {
                         Text(
                             text = when (appLang) {
-                                "am" -> "በየስንት ደቂቃ ያስታውስ?"
+                                "am" -> "በየስንት ጊዜ ያስታውስ?"
                                 "ar" -> "كل كم دقيقة؟"
                                 else -> "Repeat Interval"
                             },
@@ -730,8 +1008,7 @@ private fun ColumnScope.AzkarScheduleContent(
                             color = SanctuaryPalette.GoldBright
                         )
                         Text(
-                            text = "$intervalMinutes min",
-                            fontFamily = FontFamily.Monospace,
+                            text = DhikrReminderScheduler.formatIntervalLabel(intervalMinutes, appLang),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = SanctuaryPalette.TextPrimary
@@ -747,7 +1024,12 @@ private fun ColumnScope.AzkarScheduleContent(
                             FilterChip(
                                 selected = intervalMinutes == min,
                                 onClick = { onSelectInterval(min) },
-                                label = { Text("${min}m", fontWeight = FontWeight.Bold) },
+                                label = {
+                                    Text(
+                                        text = DhikrReminderScheduler.formatIntervalLabel(min, appLang),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = SanctuaryPalette.Gold,
@@ -764,7 +1046,7 @@ private fun ColumnScope.AzkarScheduleContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (appLang == "am") "ብጁ ደቂቃ (5–240)" else "Custom minutes (5–240)",
+                            text = if (appLang == "am") "ብጁ ደቂቃ (5 – 240)" else "Custom minutes (5 – 240)",
                             fontSize = 12.sp,
                             color = SanctuaryPalette.TextSecondary
                         )
@@ -818,7 +1100,7 @@ private fun ColumnScope.AzkarScheduleContent(
                         FilterChip(
                             selected = repeatCount == count,
                             onClick = { onSelectRepeatCount(count) },
-                            label = { Text("${count}x", fontWeight = FontWeight.Bold) },
+                            label = { Text("${count}×", fontWeight = FontWeight.Bold) },
                             modifier = Modifier.heightIn(min = 48.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = SanctuaryPalette.Gold,
@@ -850,15 +1132,20 @@ private fun ColumnScope.AzkarScheduleContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (appLang == "am") "በሌሊት ዝም በል (22:00 – 06:00)" else "Quiet Night Hours (22:00 – 06:00)",
+                                text = if (appLang == "am") "በሌሊት ዝም በል (10:00 PM – 6:00 AM)" else "Quiet Night Hours (10:00 PM – 6:00 AM)",
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = SanctuaryPalette.TextPrimary
                             )
                             Text(
-                                text = if (appLang == "am") "እንቅልፍ እንዳይረብሽ" else "Pause while sleeping",
-                                fontSize = 11.sp,
-                                color = SanctuaryPalette.TextSecondary
+                                text = if (appLang == "am") {
+                                    "ከምሽቱ 4:00 እስከ ጠዋቱ 12:00 (22:00 – 06:00) እንቅልፍ እንዳይረብሽ ያቆማል"
+                                } else {
+                                    "Pauses overnight (22:00 – 06:00) and resumes automatically at 6:00 AM"
+                                },
+                                fontSize = 11.5.sp,
+                                color = SanctuaryPalette.TextSecondary,
+                                lineHeight = 16.sp
                             )
                         }
                         Switch(
@@ -884,8 +1171,8 @@ private fun ColumnScope.AzkarScheduleContent(
                                 color = SanctuaryPalette.TextPrimary
                             )
                             Text(
-                                text = if (appLang == "am") "ከጠፋ በተራ 1→40 ይጫወታል" else "Off = sequential order 1→40",
-                                fontSize = 11.sp,
+                                text = if (appLang == "am") "ከጠፋ በተራ ከ1 እስከ 40 ይጫወታል" else "Off = sequential order 1→40",
+                                fontSize = 11.5.sp,
                                 color = SanctuaryPalette.TextSecondary
                             )
                         }
@@ -952,7 +1239,7 @@ private fun ColumnScope.AzkarScheduleContent(
                 Icon(Icons.Default.LibraryBooks, contentDescription = null, tint = SanctuaryPalette.GoldBright, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (appLang == "am") "ሁሉንም 40 አዝካር ይክፈቱ" else "Browse All 40 Azkar",
+                    text = if (appLang == "am") "ሁሉንም 40 አዝካር እና ትርጉም ይክፈቱ" else "Browse All 40 Azkar & Translations",
                     color = SanctuaryPalette.GoldBright,
                     fontWeight = FontWeight.SemiBold
                 )

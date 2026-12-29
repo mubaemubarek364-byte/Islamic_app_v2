@@ -56,6 +56,12 @@ import com.example.util.AppSharer
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        com.example.alarm.AdhanAlarmScheduler.ensureScheduled(this)
+        com.example.alarm.DhikrReminderScheduler.ensureScheduled(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState);
         enableEdgeToEdge();

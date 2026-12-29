@@ -70,7 +70,23 @@ class AdhanPlaybackService : Service() {
 
         createNotificationChannel()
         val notification = buildAlarmNotification(prayerName, isIqamah)
-        startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            try {
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.notify(NOTIFICATION_ID, notification)
+            } catch (_: Exception) {
+            }
+        }
 
         acquireWakeLock()
         startVibration()
@@ -313,12 +329,13 @@ class AdhanPlaybackService : Service() {
 
     private fun acquireWakeLock() {
         try {
+            if (wakeLock?.isHeld == true) return
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "IslamicApp:AdhanWakeLock"
             ).apply {
-                acquire(4 * 60 * 1000L)
+                acquire(5 * 60 * 1000L + 30_000L)
             }
         } catch (_: Exception) {
         }

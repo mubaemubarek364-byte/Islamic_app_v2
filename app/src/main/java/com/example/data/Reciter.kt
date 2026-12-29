@@ -10,7 +10,7 @@ data class Reciter(
 ) {
     fun formatSurahNumber(surahNumber: Int): String {
         return if (paddingType == AudioPaddingType.THREE_DIGITS) {
-            String.format("%03d", surahNumber)
+            String.format(java.util.Locale.US, "%03d", surahNumber)
         } else {
             surahNumber.toString()
         }

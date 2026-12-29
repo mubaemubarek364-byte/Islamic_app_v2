@@ -6,16 +6,14 @@ import android.content.Context
 import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.ExistingWorkPolicy
-import androidx.work.workDataOf
-import com.example.data.PrayerTimesCalculator
-import java.util.Calendar
-import java.util.concurrent.TimeUnit
+import com.example.alarm.AdhanAlarmScheduler
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class AdhanNotificationWorker(
     context: Context,
@@ -23,6 +21,16 @@ class AdhanNotificationWorker(
 ) : Worker(context, workerParams) {
 
     override fun doWork(): Result {
+        val workType = inputData.getString("WORK_TYPE")
+        if (workType == "WATCHDOG") {
+            val prefs = applicationContext.getSharedPreferences("islamic_settings", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("auto_adhan_enabled", true)) {
+                AdhanAlarmScheduler.scheduleAll(applicationContext)
+            }
+            com.example.alarm.DhikrReminderScheduler.ensureScheduled(applicationContext)
+            return Result.success()
+        }
+
         val prayerName = inputData.getString("PRAYER_NAME") ?: "Prayer"
         val isIqamah = inputData.getBoolean("IS_IQAMAH", false)
         if (isIqamah) {
@@ -47,7 +55,6 @@ class AdhanNotificationWorker(
             notificationManager.createNotificationChannel(channel)
         }
 
-        // Get localized prayer names
         val localizedName = when (prayerName.lowercase(Locale.US)) {
             "fajr" -> "Fajr / ፈጅር"
             "dhuhr" -> "Dhuhr / ዙህር"
@@ -69,7 +76,7 @@ class AdhanNotificationWorker(
         val notificationSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm) // System standard alarm icon
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("የሶላት ጥሪ / Adhan Notification")
             .setContentText("$localizedName: $message")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -125,6 +132,33 @@ class AdhanNotificationWorker(
     }
 
     companion object {
+        private const val WATCHDOG_WORK_NAME = "ADHAN_ALARM_WATCHDOG"
+
+        fun ensureWatchdog(context: Context) {
+            try {
+                val request = PeriodicWorkRequestBuilder<AdhanNotificationWorker>(
+                    6, TimeUnit.HOURS
+                )
+                    .setInputData(androidx.work.workDataOf("WORK_TYPE" to "WATCHDOG"))
+                    .build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    WATCHDOG_WORK_NAME,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request
+                )
+            } catch (t: Throwable) {
+                t.printStackTrace()
+            }
+        }
+
+        fun cancelWatchdog(context: Context) {
+            try {
+                WorkManager.getInstance(context).cancelUniqueWork(WATCHDOG_WORK_NAME)
+            } catch (t: Throwable) {
+                t.printStackTrace()
+            }
+        }
+
         fun schedulePrayerNotifications(context: Context, lat: Double, lng: Double) {
             try {
                 // Cancel legacy delayed WorkManager jobs to prevent duplicate/silent notifications
@@ -136,8 +170,8 @@ class AdhanNotificationWorker(
             } catch (t: Throwable) {
                 t.printStackTrace()
             }
-            // Schedule exact full-screen AlarmManager alarms with real Adhan audio
-            com.example.alarm.AdhanAlarmScheduler.scheduleAll(context)
+            // Schedule rolling 4-day exact AlarmClock alarms + 6-hour watchdog
+            AdhanAlarmScheduler.scheduleAll(context)
         }
     }
 }

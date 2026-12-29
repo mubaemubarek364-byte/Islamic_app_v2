@@ -292,8 +292,7 @@ private fun ColumnScope.ScheduleAndVoiceTab(
                             color = SanctuaryPalette.GoldBright
                         )
                         Text(
-                            text = "$intervalMinutes min",
-                            fontFamily = FontFamily.Monospace,
+                            text = DhikrReminderScheduler.formatIntervalLabel(intervalMinutes, appLang),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = SanctuaryPalette.TextPrimary
@@ -310,7 +309,7 @@ private fun ColumnScope.ScheduleAndVoiceTab(
                             FilterChip(
                                 selected = selected,
                                 onClick = { onSelectInterval(min) },
-                                label = { Text("${min}m", fontWeight = FontWeight.Bold) },
+                                label = { Text(DhikrReminderScheduler.formatIntervalLabel(min, appLang), fontWeight = FontWeight.Bold) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = SanctuaryPalette.Gold,
@@ -462,13 +461,17 @@ private fun ColumnScope.ScheduleAndVoiceTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (appLang == "am") "በሌሊት ዝም በል (22:00 – 06:00)" else "Quiet Night Hours (22:00 – 06:00)",
+                                text = if (appLang == "am") "በሌሊት ዝም በል (10:00 PM – 6:00 AM)" else "Quiet Night Hours (10:00 PM – 6:00 AM)",
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = SanctuaryPalette.TextPrimary
                             )
                             Text(
-                                text = if (appLang == "am") "እንቅልፍ እንዳይረብሽ" else "Pause while sleeping",
+                                text = if (appLang == "am") {
+                                    "ከምሽቱ 4:00 እስከ ጠዋቱ 12:00 (22:00 – 06:00) እንቅልፍ እንዳይረብሽ ያቆማል"
+                                } else {
+                                    "Pauses overnight (22:00 – 06:00) and resumes automatically at 6:00 AM"
+                                },
                                 fontSize = 11.sp,
                                 color = SanctuaryPalette.TextSecondary
                             )
@@ -648,13 +651,13 @@ private fun ColumnScope.DhikrLibraryTab(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text(if (appLang == "am") "አጽዳ" else "1 Only", fontSize = 11.sp, color = SanctuaryPalette.TextSecondary)
+                    Text(if (appLang == "am") "#1 ብቻ" else "Only #1", fontSize = 11.sp, color = SanctuaryPalette.TextSecondary)
                 }
                 DhikrLibrary.categories.forEach { cat ->
                     FilterChip(
                         selected = selectedCategory == cat,
                         onClick = { onCategoryChange(cat) },
-                        label = { Text(cat, fontSize = 11.sp) },
+                        label = { Text(DhikrReminderScheduler.formatCategoryLabel(cat, appLang), fontSize = 11.sp) },
                         modifier = Modifier.heightIn(min = 48.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = SanctuaryPalette.Gold,
@@ -705,7 +708,8 @@ private fun ColumnScope.DhikrLibraryTab(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = 6.dp)
+                                .padding(horizontal = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = "${item.id}. ${item.arabic}",
@@ -715,13 +719,26 @@ private fun ColumnScope.DhikrLibraryTab(
                                 color = SanctuaryPalette.GoldSoft
                             )
                             Text(
-                                text = if (appLang == "am") "${item.amharicTranslit} — ${item.amharicMeaning}" else "${item.latin} — ${item.englishMeaning}",
+                                text = item.amharicTranslit,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFE8F5E9)
+                            )
+                            Text(
+                                text = "ትርጉም፡ ${item.amharicMeaning}",
                                 fontSize = 11.5.sp,
                                 color = SanctuaryPalette.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                lineHeight = 16.sp
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            if (appLang == "en") {
+                                Text(
+                                    text = item.englishMeaning,
+                                    fontSize = 10.5.sp,
+                                    color = SanctuaryPalette.TextSecondary,
+                                    lineHeight = 14.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -731,7 +748,7 @@ private fun ColumnScope.DhikrLibraryTab(
                                     color = SanctuaryPalette.EmeraldMid
                                 ) {
                                     Text(
-                                        text = item.category,
+                                        text = DhikrReminderScheduler.formatCategoryLabel(item.category, appLang),
                                         color = SanctuaryPalette.GoldBright,
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.SemiBold,
