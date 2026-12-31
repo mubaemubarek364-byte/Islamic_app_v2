@@ -57,7 +57,7 @@ android {
     buildConfig = true
   }
   androidResources {
-    noCompress += "mp3"
+    noCompress += listOf("mp3", "webp", "jpg")
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }

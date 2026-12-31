@@ -26,9 +26,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -144,6 +146,38 @@ private fun getSurahForPage(page: Int): SurahMetadata {
 
 private fun getJuzForPage(page: Int): Int {
     return juzStartPages.lastOrNull { it.second <= page }?.first ?: 1
+}
+
+const val MUSHAF_MIN_ZOOM = 1f
+const val MUSHAF_MAX_ZOOM = 5f
+const val MUSHAF_ZOOM_STEP = 0.6f
+
+fun mushafPageAssetUri(page: Int): String {
+    val safePage = page.coerceIn(1, 604)
+    return "file:///android_asset/mushaf/${safePage.toString().padStart(3, '0')}.jpg"
+}
+
+fun clampMushafZoom(zoom: Float): Float = zoom.coerceIn(MUSHAF_MIN_ZOOM, MUSHAF_MAX_ZOOM)
+
+fun nextMushafDoubleTapZoom(currentZoom: Float): Float = when {
+    currentZoom < 1.8f -> 2.2f
+    currentZoom < 3.2f -> 3.6f
+    else -> MUSHAF_MIN_ZOOM
+}
+
+fun clampMushafPanOffset(
+    offset: Offset,
+    zoom: Float,
+    viewportWidth: Float,
+    viewportHeight: Float
+): Offset {
+    if (zoom <= 1.02f || viewportWidth <= 0f || viewportHeight <= 0f) return Offset.Zero
+    val maxX = ((zoom - 1f) * viewportWidth) * 0.5f
+    val maxY = ((zoom - 1f) * viewportHeight) * 0.5f
+    return Offset(
+        x = offset.x.coerceIn(-maxX, maxX),
+        y = offset.y.coerceIn(-maxY, maxY)
+    )
 }
 
 private enum class MushafStage { COVER, INDEX, READER }
@@ -612,6 +646,10 @@ private fun MushafFlow(
                 }
             }
 
+            var activeZoom by remember(mushafPage) { mutableFloatStateOf(MUSHAF_MIN_ZOOM) }
+            var activePanOffset by remember(mushafPage) { mutableStateOf(Offset.Zero) }
+            var pageViewportSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
             val isBookmarked = pageBookmarks.contains(mushafPage)
 
             Scaffold(
@@ -640,13 +678,41 @@ private fun MushafFlow(
                                 }
                             },
                             title = {
-                                Text(
-                                    text = if (appLang == "am") "ቁርኣን አንብብ" else if (appLang == "ar") "اقرأ القرآن" else "Read Quran",
-                                    fontFamily = AppSansFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 19.sp,
-                                    color = MushafColors.HeaderInk
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (appLang == "am") "ቁርኣን አንብብ" else if (appLang == "ar") "اقرأ القرآن" else "Read Quran",
+                                        fontFamily = AppSansFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        color = MushafColors.HeaderInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (activeZoom > 1.03f) {
+                                        Surface(
+                                            onClick = {
+                                                activeZoom = MUSHAF_MIN_ZOOM
+                                                activePanOffset = Offset.Zero
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MushafColors.AmberSoft,
+                                            border = BorderStroke(1.dp, MushafColors.AmberPrimary.copy(alpha = 0.35f)),
+                                            modifier = Modifier.testTag("mushaf_zoom_reset_chip")
+                                        ) {
+                                            Text(
+                                                text = "${(activeZoom * 100).toInt()}%",
+                                                fontFamily = AppSansFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.5.sp,
+                                                color = MushafColors.AmberPrimary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             },
                             actions = {
                                 IconButton(
@@ -675,7 +741,7 @@ private fun MushafFlow(
                     }
                 },
                 bottomBar = {
-                    // Clean bottom nav bar matching screenshot: <  [128]  >
+                    // Clean bottom nav bar with integrated Zoom Out (-) / < [page] > / Zoom In (+) controls
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -686,82 +752,132 @@ private fun MushafFlow(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 32.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
-                                onClick = { if (mushafPage > 1) viewModel.setMushafPage(mushafPage - 1) },
-                                enabled = mushafPage > 1,
-                                modifier = Modifier.size(48.dp)
+                                onClick = {
+                                    val nextZoom = clampMushafZoom(activeZoom - MUSHAF_ZOOM_STEP)
+                                    activeZoom = nextZoom
+                                    activePanOffset = clampMushafPanOffset(
+                                        activePanOffset,
+                                        nextZoom,
+                                        pageViewportSize.width.toFloat(),
+                                        pageViewportSize.height.toFloat()
+                                    )
+                                },
+                                enabled = activeZoom > MUSHAF_MIN_ZOOM + 0.01f,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("mushaf_zoom_out_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.ChevronLeft,
-                                    contentDescription = "Previous page",
-                                    tint = if (mushafPage > 1) MushafColors.AmberPrimary else Color(0xFFD5C7BA),
-                                    modifier = Modifier.size(30.dp)
+                                    imageVector = Icons.Default.ZoomOut,
+                                    contentDescription = if (appLang == "am") "አሳንስ" else "Zoom out",
+                                    tint = if (activeZoom > MUSHAF_MIN_ZOOM + 0.01f) MushafColors.HeaderInk else Color(0xFFBDBDBD),
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Surface(
-                                onClick = { showPageJumpDialog = true },
-                                shape = RoundedCornerShape(26.dp),
-                                color = MushafColors.AmberSoft,
-                                border = BorderStroke(1.dp, MushafColors.AmberPrimary.copy(alpha = 0.25f)),
-                                modifier = Modifier
-                                    .widthIn(min = 80.dp)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("mushaf_page_pill")
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { if (mushafPage > 1) viewModel.setMushafPage(mushafPage - 1) },
+                                    enabled = mushafPage > 1,
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    // Crisp hollow/outlined page number matching reference Mushaf style
-                                    val pageText = mushafPage.toString()
-                                    BasicText(
-                                        text = pageText,
-                                        style = TextStyle(
-                                            fontFamily = AppSansFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 18.sp,
-                                            color = MushafColors.HeaderInk,
-                                            drawStyle = Stroke(width = 3.0f, join = StrokeJoin.Round)
-                                        )
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronLeft,
+                                        contentDescription = "Previous page",
+                                        tint = if (mushafPage > 1) MushafColors.AmberPrimary else Color(0xFFD5C7BA),
+                                        modifier = Modifier.size(30.dp)
                                     )
-                                    BasicText(
-                                        text = pageText,
-                                        style = TextStyle(
-                                            fontFamily = AppSansFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 18.sp,
-                                            color = Color.White
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    onClick = { showPageJumpDialog = true },
+                                    shape = RoundedCornerShape(26.dp),
+                                    color = MushafColors.AmberSoft,
+                                    border = BorderStroke(1.dp, MushafColors.AmberPrimary.copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .widthIn(min = 74.dp)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("mushaf_page_pill")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                                    ) {
+                                        val pageText = mushafPage.toString()
+                                        BasicText(
+                                            text = pageText,
+                                            style = TextStyle(
+                                                fontFamily = AppSansFontFamily,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 18.sp,
+                                                color = MushafColors.HeaderInk,
+                                                drawStyle = Stroke(width = 3.0f, join = StrokeJoin.Round)
+                                            )
                                         )
+                                        BasicText(
+                                            text = pageText,
+                                            style = TextStyle(
+                                                fontFamily = AppSansFontFamily,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 18.sp,
+                                                color = Color.White
+                                            )
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                IconButton(
+                                    onClick = { if (mushafPage < 604) viewModel.setMushafPage(mushafPage + 1) },
+                                    enabled = mushafPage < 604,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = "Next page",
+                                        tint = if (mushafPage < 604) MushafColors.AmberPrimary else Color(0xFFD5C7BA),
+                                        modifier = Modifier.size(30.dp)
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(16.dp))
+
                             IconButton(
-                                onClick = { if (mushafPage < 604) viewModel.setMushafPage(mushafPage + 1) },
-                                enabled = mushafPage < 604,
-                                modifier = Modifier.size(48.dp)
+                                onClick = {
+                                    val nextZoom = clampMushafZoom(activeZoom + MUSHAF_ZOOM_STEP)
+                                    activeZoom = nextZoom
+                                    activePanOffset = clampMushafPanOffset(
+                                        activePanOffset,
+                                        nextZoom,
+                                        pageViewportSize.width.toFloat(),
+                                        pageViewportSize.height.toFloat()
+                                    )
+                                },
+                                enabled = activeZoom < MUSHAF_MAX_ZOOM - 0.01f,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("mushaf_zoom_in_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.ChevronRight,
-                                    contentDescription = "Next page",
-                                    tint = if (mushafPage < 604) MushafColors.AmberPrimary else Color(0xFFD5C7BA),
-                                    modifier = Modifier.size(30.dp)
+                                    imageVector = Icons.Default.ZoomIn,
+                                    contentDescription = if (appLang == "am") "አጉላ" else "Zoom in",
+                                    tint = if (activeZoom < MUSHAF_MAX_ZOOM - 0.01f) MushafColors.AmberPrimary else Color(0xFFD5C7BA),
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
                     }
                 }
             ) { innerPadding ->
-                // Right-to-left HorizontalPager across all 604 offline Madinah Mushaf pages
+                // Right-to-left HorizontalPager across all 604 authentic Red-Allah offline Madani Mushaf pages
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     HorizontalPager(
                         state = pagerState,
                         beyondViewportPageCount = 1,
+                        userScrollEnabled = activeZoom <= 1.02f,
                         modifier = modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -769,285 +885,90 @@ private fun MushafFlow(
                             .testTag("mushaf_rtl_pager")
                     ) { pageIdx ->
                         val pageNum = pageIdx + 1
-                        var pageAyahs by remember(pageNum) { mutableStateOf<List<MushafAyah>?>(null) }
-                        LaunchedEffect(pageNum) {
-                            pageAyahs = OfflineQuranStore.getPageAyahs(context, pageNum)
-                        }
-
-                        var scale by remember(pageNum) { mutableFloatStateOf(1f) }
-                        var offset by remember(pageNum) { mutableStateOf(Offset.Zero) }
-                        val transformState = rememberTransformableState { zoomChange, offsetChange, _ ->
-                            val newScale = (scale * zoomChange).coerceIn(1f, 3.0f)
-                            scale = newScale
-                            offset = if (newScale > 1f) offset + offsetChange else Offset.Zero
-                        }
+                        val assetUri = remember(pageNum) { mushafPageAssetUri(pageNum) }
+                        val isCurrentPage = pagerState.currentPage == pageIdx
+                        val scale = if (isCurrentPage) activeZoom else MUSHAF_MIN_ZOOM
+                        val offset = if (isCurrentPage) activePanOffset else Offset.Zero
 
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(MushafColors.PageWhite)
-                                    .pointerInput(pageNum) {
+                                    .onSizeChanged { sz ->
+                                        if (isCurrentPage) {
+                                            pageViewportSize = sz
+                                        }
+                                    }
+                                    .pointerInput(pageNum, isCurrentPage) {
+                                        if (!isCurrentPage) return@pointerInput
                                         detectTapGestures(onDoubleTap = {
-                                            if (scale > 1.05f) {
-                                                scale = 1f
-                                                offset = Offset.Zero
-                                            } else {
-                                                scale = 1.65f
-                                            }
+                                            val next = nextMushafDoubleTapZoom(activeZoom)
+                                            activeZoom = next
+                                            activePanOffset = if (next <= 1.02f) Offset.Zero else activePanOffset
                                         })
                                     }
-                                    .then(
-                                        if (scale > 1.02f) Modifier.transformable(state = transformState) else Modifier
-                                    )
-                            ) {
-                                val loaded = pageAyahs
-                                if (loaded == null) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(color = MushafColors.AmberPrimary)
-                                    }
-                                } else {
-                                    val scrollState = rememberScrollState(0)
-                                    val blocks = remember(loaded) {
-                                        val list = mutableListOf<Pair<Int, MutableList<MushafAyah>>>()
-                                        for (a in loaded) {
-                                            if (list.isEmpty() || list.last().first != a.surahNumber) {
-                                                list.add(a.surahNumber to mutableListOf(a))
-                                            } else {
-                                                list.last().second.add(a)
-                                            }
-                                        }
-                                        list
-                                    }
-
-                                    val density = LocalDensity.current
-                                    BoxWithConstraints(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer(
-                                                scaleX = scale,
-                                                scaleY = scale,
-                                                translationX = offset.x,
-                                                translationY = offset.y
-                                            )
-                                    ) {
-                                        val viewportWidthDp = maxWidth
-                                        val viewportHeightDp = maxHeight
-                                        val viewportHeightPx = with(density) { viewportHeightDp.toPx() }
-                                        val pagePadH = 2.dp
-                                        val pagePadV = if (pageNum == 1) 10.dp else 3.dp
-                                        val contentWidthDp = (viewportWidthDp - pagePadH * 2).coerceAtLeast(180.dp)
-                                        val bannerHeightDp = contentWidthDp / (1324f / 220f)
-                                        val mushafTypeface = remember(context) {
-                                            ResourcesCompat.getFont(context, R.font.scheherazade_medium) ?: Typeface.DEFAULT
-                                        }
-                                        val boldArabicTypeface = remember(context) {
-                                            ResourcesCompat.getFont(context, R.font.amiri_bold) ?: Typeface.DEFAULT_BOLD
-                                        }
-
-                                        val bannerCount = blocks.count { (sNum, ayahs) ->
-                                            ayahs.firstOrNull()?.ayahNumber == 1 &&
-                                                SurahMetadataList.surahs.any { it.number == sNum }
-                                        }
-                                        val bismillahCount = blocks.count { (sNum, ayahs) ->
-                                            ayahs.firstOrNull()?.ayahNumber == 1 && sNum != 1 && sNum != 9
-                                        }
-                                        val baseCharCount = remember(loaded) {
-                                            loaded.sumOf { a -> stripDiacritics(a.textArabic).length }
-                                        }
-                                        val totalAyahCount = loaded.size
-
-                                        val initialFontSp = remember(pageNum, viewportWidthDp, viewportHeightDp, baseCharCount, totalAyahCount, bannerCount, bismillahCount) {
-                                            val availH = (viewportHeightDp - pagePadV * 2 -
-                                                (bannerHeightDp + 3.dp) * bannerCount -
-                                                38.dp * bismillahCount -
-                                                ((blocks.size - 1).coerceAtLeast(0) * 4).dp
-                                                ).value.coerceAtLeast(120f)
-                                            val effectiveChars = (baseCharCount + totalAyahCount * 4.2f).coerceAtLeast(120f)
-                                            val rawEstimate = sqrt(availH * contentWidthDp.value / (0.58f * effectiveChars)) * 0.96f
-                                            rawEstimate.coerceIn(16.0f, 25.5f)
-                                        }
-
-                                        var autoFitScale by remember(pageNum, initialFontSp) { mutableFloatStateOf(1f) }
-                                        val bodyFontSp = (initialFontSp * autoFitScale).coerceIn(14.5f, 25.5f)
-                                        val bismillahFontSp = (bodyFontSp * 1.14f).coerceIn(20f, 29f)
-                                        val scrollState = rememberScrollState(0)
-
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(scrollState),
-                                            verticalArrangement = Arrangement.Top
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = pagePadH, vertical = pagePadV)
-                                                    .onSizeChanged { size ->
-                                                        val totalRenderedPx = size.height.toFloat() + with(density) { (pagePadV * 2).toPx() }
-                                                        if (totalRenderedPx > viewportHeightPx + 4f && autoFitScale > 0.72f) {
-                                                            val ratio = (viewportHeightPx / totalRenderedPx).coerceIn(0.82f, 0.96f)
-                                                            autoFitScale = (autoFitScale * ratio).coerceAtLeast(0.72f)
-                                                        }
-                                                    },
-                                                verticalArrangement = Arrangement.spacedBy(if (pageNum == 1) 10.dp else 4.dp)
-                                            ) {
-                                                blocks.forEach { (sNum, ayahs) ->
-                                                    val sMeta = SurahMetadataList.surahs.find { it.number == sNum }
-                                                    val startsSurah = ayahs.firstOrNull()?.ayahNumber == 1
-                                                    val centerAlignSurah = sNum == 1 || (sNum == 2 && pageNum == 2)
-
-                                                    if (startsSurah && sMeta != null) {
-                                                        ClassicalSurahBanner(surah = sMeta)
-                                                        if (sNum != 1 && sNum != 9) {
-                                                            // Classic stretched calligraphic Bismillah with guaranteed crimson Allah highlight
-                                                            val calligraphicBismillah = remember {
-                                                                buildAnnotatedString {
-                                                                    withStyle(SpanStyle(color = MushafColors.ArabicInk)) {
-                                                                        append("بِسْـــمِ ")
-                                                                    }
-                                                                    withStyle(SpanStyle(color = MushafColors.DivineRed)) {
-                                                                        append("ٱللَّهِ")
-                                                                    }
-                                                                    withStyle(SpanStyle(color = MushafColors.ArabicInk)) {
-                                                                        append(" ٱلرَّحْمَٰنِ ٱلرَّحِـــيمِ")
-                                                                    }
-                                                                }
-                                                            }
-                                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                                                BasicText(
-                                                                    text = calligraphicBismillah,
-                                                                    style = TextStyle(
-                                                                        fontFamily = QuranArabicFontFamily,
-                                                                        fontSize = bismillahFontSp.sp,
-                                                                        lineHeight = (bismillahFontSp * 1.38f).sp,
-                                                                        letterSpacing = 0.sp,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        textAlign = TextAlign.Center
-                                                                    ),
-                                                                    modifier = Modifier
-                                                                        .fillMaxWidth()
-                                                                        .padding(top = 1.dp, bottom = 1.dp)
-                                                                )
-                                                            }
-                                                        }
+                                    .pointerInput(pageNum, isCurrentPage) {
+                                        if (!isCurrentPage) return@pointerInput
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                            do {
+                                                val event = awaitPointerEvent()
+                                                val pressedCount = event.changes.count { it.pressed }
+                                                if (pressedCount >= 2) {
+                                                    // Always handle 2-finger pinch from ANY zoom level (1x .. 5x)
+                                                    val zoomChange = event.calculateZoom()
+                                                    val panChange = event.calculatePan()
+                                                    if (zoomChange != 1f || panChange != Offset.Zero) {
+                                                        val newZoom = clampMushafZoom(activeZoom * zoomChange)
+                                                        activeZoom = newZoom
+                                                        activePanOffset = clampMushafPanOffset(
+                                                            activePanOffset + panChange,
+                                                            newZoom,
+                                                            size.width.toFloat(),
+                                                            size.height.toFloat()
+                                                        )
+                                                        event.changes.forEach { it.consume() }
                                                     }
-
-                                                    // True native Android edge-to-edge RTL inter-word justification
-                                                    // with tight printed-Mushaf density and StaticLayout optimization
-                                                    // so EVERY line (including the last line) fills edge-to-edge.
-                                                    val densityPx = density.density
-                                                    val scaledDensityPx = density.fontScale * densityPx
-                                                    val blockCharShare = remember(sNum, ayahs, baseCharCount) {
-                                                        val c = ayahs.sumOf { stripDiacritics(it.textArabic).length }.coerceAtLeast(1)
-                                                        c.toFloat() / baseCharCount.coerceAtLeast(1).toFloat()
+                                                } else if (activeZoom > 1.02f && pressedCount == 1) {
+                                                    // Pan smoothly within image bounds while zoomed in
+                                                    val panChange = event.calculatePan()
+                                                    if (panChange != Offset.Zero) {
+                                                        activePanOffset = clampMushafPanOffset(
+                                                            activePanOffset + panChange,
+                                                            activeZoom,
+                                                            size.width.toFloat(),
+                                                            size.height.toFloat()
+                                                        )
+                                                        event.changes.forEach { it.consume() }
                                                     }
-                                                    val tvPadHPx = (3f * densityPx).toInt()
-                                                    val widthPx = (with(density) { contentWidthDp.roundToPx() } - tvPadHPx * 2).coerceAtLeast(120)
-                                                    val totalAvailBodyPx = with(density) {
-                                                        (viewportHeightDp - pagePadV * 2 -
-                                                            (bannerHeightDp + 3.dp) * bannerCount -
-                                                            38.dp * bismillahCount -
-                                                            ((blocks.size - 1).coerceAtLeast(0) * 4).dp
-                                                            ).coerceAtLeast(120.dp).toPx()
-                                                    }
-                                                    val blockMaxHeightPx = (totalAvailBodyPx * blockCharShare).coerceAtLeast(80f)
-                                                    val targetLineCount = when {
-                                                        blocks.size == 1 && bannerCount == 0 -> 15
-                                                        blocks.size == 1 && bannerCount == 1 && bismillahCount == 1 -> 13
-                                                        else -> null
-                                                    }
-                                                    val lineSpacingMult = if (pageNum == 1) 1.00f else 0.85f
-
-                                                    val fitResult = remember(
-                                                        sNum, ayahs, widthPx, blockMaxHeightPx, bodyFontSp, densityPx, scaledDensityPx, centerAlignSurah
-                                                    ) {
-                                                        if (centerAlignSurah) {
-                                                            MushafFitResult(
-                                                                fontSp = bodyFontSp,
-                                                                spannable = buildMushafSpannable(
-                                                                    surahNumber = sNum,
-                                                                    ayahs = ayahs,
-                                                                    bodyFontPx = bodyFontSp * scaledDensityPx,
-                                                                    density = densityPx,
-                                                                    numeralTypeface = boldArabicTypeface,
-                                                                    forceJustifyLastLine = false
-                                                                )
-                                                            )
-                                                        } else {
-                                                            optimizeMushafBlockFit(
-                                                                surahNumber = sNum,
-                                                                ayahs = ayahs,
-                                                                widthPx = widthPx,
-                                                                maxHeightPx = blockMaxHeightPx,
-                                                                baseFontSp = bodyFontSp,
-                                                                targetLines = targetLineCount,
-                                                                lineSpacingMult = lineSpacingMult,
-                                                                density = densityPx,
-                                                                scaledDensity = scaledDensityPx,
-                                                                mushafTypeface = mushafTypeface,
-                                                                numeralTypeface = boldArabicTypeface
-                                                            )
-                                                        }
-                                                    }
-
-                                                    AndroidView(
-                                                        factory = { ctx ->
-                                                            TextView(ctx).apply {
-                                                                layoutDirection = View.LAYOUT_DIRECTION_RTL
-                                                                textDirection = View.TEXT_DIRECTION_RTL
-                                                                setTextColor(android.graphics.Color.parseColor("#111111"))
-                                                                typeface = mushafTypeface
-                                                                includeFontPadding = true
-                                                                isClickable = false
-                                                                isFocusable = false
-                                                                setTextIsSelectable(false)
-                                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                                                    hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-                                                                    breakStrategy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                                        LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
-                                                                    } else {
-                                                                        Layout.BREAK_STRATEGY_HIGH_QUALITY
-                                                                    }
-                                                                }
-                                                            }
-                                                        },
-                                                        update = { tv ->
-                                                            tv.setPadding(tvPadHPx, 0, tvPadHPx, 0)
-                                                            tv.typeface = mushafTypeface
-                                                            tv.setTextColor(android.graphics.Color.parseColor("#111111"))
-                                                            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, fitResult.fontSp)
-                                                            tv.setLineSpacing(0f, if (pageNum == 1) 1.04f else lineSpacingMult)
-                                                            tv.letterSpacing = -0.01f
-                                                            if (centerAlignSurah) {
-                                                                tv.gravity = Gravity.CENTER_HORIZONTAL
-                                                                tv.textAlignment = View.TEXT_ALIGNMENT_CENTER
-                                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                                    tv.justificationMode = LineBreaker.JUSTIFICATION_MODE_NONE
-                                                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                                    tv.justificationMode = Layout.JUSTIFICATION_MODE_NONE
-                                                                }
-                                                            } else {
-                                                                tv.gravity = Gravity.RIGHT
-                                                                tv.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-                                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                                    tv.justificationMode = LineBreaker.JUSTIFICATION_MODE_INTER_WORD
-                                                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                                    tv.justificationMode = Layout.JUSTIFICATION_MODE_INTER_WORD
-                                                                }
-                                                            }
-                                                            tv.setText(fitResult.spannable, TextView.BufferType.SPANNABLE)
-                                                            tv.invalidate()
-                                                        },
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(top = if (sNum == 1) 8.dp else 0.dp)
-                                                    )
                                                 }
-                                            }
+                                            } while (event.changes.any { it.pressed })
                                         }
-                                    }
-                                }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val surahMeta = remember(pageNum) { getSurahForPage(pageNum) }
+                                val juzNum = remember(pageNum) { getJuzForPage(pageNum) }
+                                AsyncImage(
+                                    model = assetUri,
+                                    contentDescription = if (appLang == "am") {
+                                        "የመዲና ሙስሐፍ ገጽ $pageNum • ${surahMeta.nameArabic} • ጁዝ $juzNum"
+                                    } else {
+                                        "Madani Mushaf page $pageNum • ${surahMeta.nameEnglish} • Juz $juzNum"
+                                    },
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                                        .graphicsLayer(
+                                            scaleX = scale,
+                                            scaleY = scale,
+                                            translationX = offset.x,
+                                            translationY = offset.y
+                                        )
+                                        .testTag("mushaf_page_image_$pageNum")
+                                )
                             }
                         }
                     }
